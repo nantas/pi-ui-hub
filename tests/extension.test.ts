@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { discoverAndLoadExtensions, SessionManager, type ExtensionCommandContext, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
+import { ensureDaemon } from '../src/daemon/bootstrap.ts';
+import { startServer } from '../src/daemon/server.ts';
+import type { Commit } from '../src/protocol.ts';
+import { alive, eventually, isolate, post, publish, snapshot } from './helpers.ts';
+
+function context(cwd: string, sessionManager: SessionManager) {
+  const widgets: (string[] | undefined)[] = [];
+  const notifications: string[] = [];
+  const ctx = { cwd, sessionManager, hasUI: true, ui: {
+    setWidget(key: string, lines: string[] | undefined) {
+      assert.equal(key, 'pi-ui-hub');
+      assert.ok(!lines || lines.length <= 3);
+      widgets.push(lines);
+    },
+    notify(message: string) { notifications.push(message); },
+  } } as unknown as ExtensionToolContext & ExtensionCommandContext;
+  return { ctx, widgets, notifications };
+}
+
+test('Pi SDK loads only one extension, publishes immediately, routes follow-ups, clears the widget and reloads', { timeout: 15000 }, async t => {
+  const home = isolate(t);
+  const cwd = join(home, 'project');
+  const agentDir = join(home, 'agent');
+  mkdirSync(cwd);
+  mkdirSync(agentDir);
+  const { info, stop } = await startServer();
+  const manager = SessionManager.inMemory(cwd);
+  manager.appendSessionInfo('Release');
+  const sessionId = manager.getSessionId();
+  const { ctx, widgets, notifications } = context(cwd, manager);
+  const load = async () => {
+    const loaded = await discoverAndLoadExtensions([resolve('./src/index.ts')], cwd, agentDir);
+    assert.deepEqual(loaded.errors, []);
+    assert.equal(loaded.extensions.length, 1);
+    return loaded;
+  };
+  const { extensions: [extension], runtime } = await load();
+  const shutdown = extension.handlers.get('session_shutdown')![0];
+  try {
+    assert.deepEqual([...extension.tools.keys()], ['present_ui']);
+    assert.deepEqual([...extension.commands.keys()], ['ui']);
+    const duplicate = (await load()).extensions[0];
+    assert.equal(duplicate.tools.size, 0);
+    assert.equal(duplicate.commands.size, 0);
+    assert.equal(duplicate.handlers.size, 0);
+
+    const deliveries: { payload: Commit; text: string }[] = [];
+    runtime.appendEntry = (name, payload) => {
+      assert.equal(name, 'pi-ui-hub/commit');
+      manager.appendCustomEntry(name, payload);
+    };
+    runtime.sendMessage = (message, options) => {
+      assert.equal(manager.getEntries().at(-1)?.type, 'custom');
+      assert.equal(message.customType, 'pi-ui-hub/commit');
+      assert.equal(message.display, true);
+      assert.deepEqual(options, { triggerTurn: true, deliverAs: 'followUp' });
+      const payload = message.details as Commit;
+      const text = String(message.content);
+      deliveries.push({ payload, text });
+      manager.appendCustomMessageEntry(message.customType, text, true, payload);
+    };
+    await extension.handlers.get('session_start')![0]({ type: 'session_start', reason: 'startup' }, ctx);
+    const tool = extension.tools.get('present_ui')!.definition;
+    const input = { card_id: 'plan', title: 'Choose a date', kind: 'decision', summary_markdown: 'Ship on **Friday**?', html: '<p>Pick a day</p>' };
+    const execute = (overrides = {}) => tool.execute('id', { ...input, ...overrides }, undefined, undefined, ctx);
+    await assert.rejects(execute({ summary_markdown: ' ' }), /summaryMarkdown/);
+    await assert.rejects(execute({ html: '' }), /html/);
+    // No commit exists until execute resolves and hands us the opaque URL.
+    const result = await execute();
+    const details = result.details as { uid: string; url: string };
+    assert.deepEqual(details, { cardId: 'plan', title: input.title, kind: 'decision', action: 'publish',
+      status: 'published', sessionId, uid: details.uid, summaryMarkdown: input.summary_markdown,
+      url: `${info.localUrl}/cards/${details.uid}`, localUrl: `${info.localUrl}/cards/${details.uid}`, lanUrls: [] });
+    assert.deepEqual(result.content, [{ type: 'text', text: `${input.title} (published)\n${details.url}\n\n${input.summary_markdown}` }]);
+    assert.equal(deliveries.length, 0);
+    assert.match(widgets.at(-1)!.join(' '), /1 pending decisions.*Choose a date.*http/);
+    await extension.commands.get('ui')!.handler('', ctx);
+    assert.match(notifications.at(-1)!, /online.*\n1 pending decisions.*\nhttp/);
+    const committedState = { day: 'Friday' };
+    const response = await post(info, details.uid, { committedState, note: 'After lunch' });
+    const { commitId } = await response.json();
+    await eventually(() => snapshot(home, commitId).deliveryStatus === 'delivered');
+    const expected = { commitId, commitSeq: 1, uid: details.uid, cardId: 'plan', sessionId, title: input.title,
+      kind: 'decision', action: 'commit', committedState, note: 'After lunch', committedAt: snapshot(home, commitId).committedAt };
+    assert.deepEqual(deliveries[0].payload, expected);
+    assert.match(deliveries[0].text, /Friday[\s\S]*After lunch/);
+    const entry = manager.getEntries().find(e => e.type === 'custom');
+    assert.deepEqual(entry?.data, expected);
+    assert.equal(widgets.at(-1), undefined);
+
+    const brief = await execute({ card_id: 'notes', kind: 'brief' });
+    assert.match(widgets.at(-1)![0], /1 unread briefs/);
+    assert.equal((await post(info, (brief.details as { uid: string }).uid, {}, 'read')).status, 200);
+    await eventually(() => widgets.at(-1) === undefined);
+    await execute();
+    const closed = await execute({ action: 'close', html: undefined });
+    assert.equal((closed.details as { status: string }).status, 'closed');
+    assert.equal(widgets.at(-1), undefined);
+    assert.equal(deliveries.length, 1);
+
+    await shutdown({ type: 'session_shutdown', reason: 'reload' }, ctx);
+    assert.equal((await ensureDaemon()).pid, info.pid);
+    const reloaded = (await load()).extensions[0];
+    assert.deepEqual([...reloaded.tools.keys()], ['present_ui']);
+    assert.deepEqual([...reloaded.commands.keys()], ['ui']);
+    await reloaded.handlers.get('session_start')![0]({ type: 'session_start', reason: 'reload' }, ctx);
+    const other = context(cwd, SessionManager.inMemory(cwd));
+    await reloaded.handlers.get('session_switch')![0]({ type: 'session_switch' }, other.ctx);
+    await eventually(() => other.widgets.length > 0);
+    assert.equal(other.widgets.at(-1), undefined);
+    await reloaded.handlers.get('session_shutdown')![0]({ type: 'session_shutdown', reason: 'quit' }, other.ctx);
+    assert.equal((globalThis as Record<symbol, unknown>)[Symbol.for('pi-ui-hub.registered')], undefined);
+  } finally {
+    await shutdown({ type: 'session_shutdown', reason: 'quit' }, ctx);
+    await stop();
+  }
+});
+
+test('Pi reconnects through a detached daemon and acknowledges a replay without a duplicate turn', { timeout: 15000 }, async t => {
+  const home = isolate(t);
+  const instance = await startServer();
+  const manager = SessionManager.inMemory(home);
+  const { ctx } = context(home, manager);
+  const { extensions: [extension], runtime, errors } = await discoverAndLoadExtensions([resolve('./src/index.ts')], home, home);
+  assert.deepEqual(errors, []);
+  let entries = 0;
+  let turns = 0;
+  let stopped: Promise<void> | undefined;
+  runtime.appendEntry = () => { entries++; };
+  runtime.sendMessage = () => {
+    turns++;
+    // Drop the connection after Pi accepted the follow-up, before it could ACK.
+    stopped = instance.stop();
+  };
+  try {
+    const { uid } = await publish(instance.info, manager.getSessionId());
+    const { commitId } = await (await post(instance.info, uid, { action: 'dismiss' })).json();
+    await extension.handlers.get('session_start')![0]({ type: 'session_start', reason: 'resume' }, ctx);
+    await eventually(() => stopped !== undefined);
+    await stopped;
+    assert.equal(snapshot(home, commitId).deliveryStatus, 'pending_delivery');
+    await eventually(() => snapshot(home, commitId).deliveryStatus === 'delivered');
+    assert.equal(entries, 1);
+    assert.equal(turns, 1);
+    const daemon = await ensureDaemon();
+    assert.notEqual(daemon.pid, process.pid);
+    await extension.handlers.get('session_shutdown')![0]({ type: 'session_shutdown', reason: 'quit' }, ctx);
+    assert.ok(alive(daemon.pid));
+  } finally {
+    await extension.handlers.get('session_shutdown')![0]({ type: 'session_shutdown', reason: 'quit' }, ctx);
+    await (stopped ?? instance.stop());
+  }
+});

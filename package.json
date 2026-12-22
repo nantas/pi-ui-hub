@@ -1,0 +1,48 @@
+{
+  "name": "pi-ui-hub",
+  "version": "0.1.0",
+  "description": "Session-routed LAN briefings and decisions for Pi",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "ui-hub",
+    "briefing",
+    "decision"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nantas/pi-ui-hub.git"
+  },
+  "files": ["src", "skills", "docs", "CHANGELOG.md"],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "^1.9.1",
+    "@earendil-works/pi-coding-agent": "^1.9.1",
+    "@earendil-works/pi-tui": "^1.9.1",
+    "@types/node": "^24.19.5",
+    "typebox": "^1.3.27",
+    "typescript": "^6.0.3"
+  }
+}

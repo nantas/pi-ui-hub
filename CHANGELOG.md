@@ -1,0 +1,8 @@
+# Changelog
+
+## [0.1.0] - 2026-12-22
+
+- Publish interactive briefs and decisions from Pi without waiting for a response.
+- Review cards in a shared LAN inbox with sandboxed views and static summaries.
+- Route submissions to the owning session, including after a restart or offline period.
+- See active counts and card links above the Pi editor and in `/ui`.

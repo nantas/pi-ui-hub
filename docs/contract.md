@@ -1,0 +1,97 @@
+# Pi UI Hub protocol v1
+
+The Node daemon owns cards, commits and delivery state. Pi owns the conversation and its audit entries. Browsers render the inbox and keep intermediate drafts locally.
+
+## Discovery and ownership
+
+The state root is `PI_UI_HUB_HOME` or `~/.pi/agent/ui-hub`. `config.json` stores `preferredPort` (default `4319`) and `bindHost` (default `0.0.0.0`). `PI_UI_HUB_HOST` and `PI_UI_HUB_PORT` override them. A busy preferred port falls back to an OS-assigned port and saves the result. A pinned port must be available. Port `0` explicitly requests an available port.
+
+The daemon atomically replaces `daemon.json` with mode `0600`. Its fields are `version: 1`, `pid`, `bindHost`, `port`, `localUrl`, `lanUrls`, `localIPCKey` and `startedAt` (UTC ISO timestamp). `localUrl` is `http://127.0.0.1:<port>`. LAN URLs use non-internal IPv4 interfaces. Keep the management key private.
+
+Clients probe `GET /api/health` over loopback with an 800 ms timeout and check `version`, `pid` and `startedAt` against discovery metadata. If needed, a client creates `daemon.lock` exclusively, repeats discovery, starts a detached Node child and transfers lock ownership to its PID. A live owner retains the lock even during a slow probe. Contenders reclaim dead owners and wait for health before using the daemon. Pi shutdown aborts its subscription. The daemon keeps running.
+
+## HTTP and SSE
+
+Use JSON objects with `Content-Type: application/json` for POST bodies. The body limit is 1 MiB. Errors return `{ "error": "..." }` with a non-success HTTP status. Encode path components individually. SSE frames consist of an `event` name and a single JSON `data` line followed by a blank line. Ignore comment heartbeats.
+
+### Management routes
+
+All management requests require `X-Pi-Local-Key` equal to `localIPCKey`. A missing or incorrect key returns 401. Pi uses the loopback URL for these calls.
+
+| Method and route | Effect |
+| --- | --- |
+| `POST /api/cards` | Publish, update in place or close. Returns `{ uid, status, summary }` with status `published` or `closed`. Closing an unknown card returns 404. |
+| `GET /api/sessions/:sessionId/summary` | Return `{ pendingDecisions, unreadBriefs, latest? }`. `latest` holds the most recent active card's `uid` and `title`. |
+| `GET /api/sessions/:sessionId/events` | Send `session.summary`, replay this session's outstanding `card.committed` events in sequence order and stream subsequent changes for this session. |
+| `POST /api/commits/:commitId/ack` | Send `{}` after recording and forwarding a commit. This idempotently marks the snapshot `delivered` and removes it from replay. |
+
+A publication body can look like this.
+
+```json
+{
+  "sessionId": "4f671c93",
+  "sessionName": "Release planning",
+  "cwd": "/projects/demo",
+  "cardId": "schedule",
+  "title": "Choose a release day",
+  "kind": "decision",
+  "summaryMarkdown": "Monday or Friday? Monday leaves time for follow-up.",
+  "html": "<button class=\"ui-btn\" id=\"friday\">Choose Friday</button>",
+  "script": "document.getElementById('friday').onclick = () => window.ui.setDraft({ day: 'Friday' })",
+  "initialState": { "day": "Monday" },
+  "action": "publish"
+}
+```
+
+`sessionName`, `initialState`, `script` and `action` are optional. Publishing requires HTML. `(sessionId, cardId)` owns a stable opaque `uid`. Every publication creates a new revision and sets status to `pending` for decisions or `unread` for briefs. Closing retires the active card without generating a submission. Publishing again reopens it.
+
+### Browser routes
+
+These routes are accessible to anyone who can reach the listener. A LAN submission can wake Pi. Network access is a trust boundary. The iframe's sandbox isolates authored views from the host page. It does not authenticate the person using the browser.
+
+| Method and route | Effect |
+| --- | --- |
+| `GET /` | Render the grouped inbox. |
+| `GET /api/public/events` | Stream `inbox.changed` with `{}` so browsers can refresh the inbox. No commit payloads are broadcast. |
+| `GET /cards/:uid` | Render session and card metadata, static Markdown source, the isolated view, draft preview and submission controls. |
+| `POST /api/cards/:uid/read` | Mark a brief `read` without waking Pi. Decisions require commit or dismissal. |
+| `POST /api/cards/:uid/commit` | Accept `{ action: "commit" | "dismiss", committedState: object, note: string }`. Return `commitId`, `commitSeq`, `deliveryStatus: "pending_delivery"` and a queue confirmation. |
+
+The host includes `revision` on both POSTs. A stale revision or duplicate final submission returns 409. `action` defaults to `commit`, `committedState` to `{}` and `note` to an empty string. The server gets the owner from the stored card. Read briefs can still receive an explicit submission.
+
+## Sandbox contract
+
+The host escapes all `srcdoc` attribute content and keeps the static summary outside the frame. Model HTML and script run under `<iframe sandbox="allow-scripts">` with an opaque origin and this CSP.
+
+```text
+default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'
+```
+
+The host injects adaptive CSS variables and components documented in the [authoring skill](../skills/pi-ui-hub/SKILL.md). Scripts run after the HTML fragment. `window.ui` exposes four members.
+
+| Member | Behavior |
+| --- | --- |
+| `state` | Local JSON copy of `initial_state`, initially `{}` if omitted. |
+| `setDraft(patch)` | Shallow-merge the patch into state and post the updated draft to the host preview. No HTTP request or Pi turn. |
+| `commit(payload, note?)` | Post the final JSON object. Omit the payload to use the draft and omit the note to use the host text field. |
+| `resize(height?)` | Set a height in CSS pixels, or measure the document. A `ResizeObserver` handles normal changes. |
+
+The host only accepts `postMessage` events from the active iframe window with origin `null`, the matching `uid` and a per-render nonce. The host executes same-origin browser requests. Management credentials never enter the document.
+
+## Pi session contract
+
+`present_ui` accepts `card_id`, `title`, `kind` (`brief` or `decision`), non-empty `summary_markdown`, `html` (required for publish), optional `script`, optional object `initial_state` and optional `action` (`publish` by default or `close`). Pi supplies session ID, name and working directory. The tool returns immediately after the daemon's response, with readable text containing the URL and static summary. `details` holds `status`, `cardId`, `uid`, `sessionId`, `kind`, `title`, `action`, `url`, `localUrl`, `lanUrls` and `summaryMarkdown`. The primary URL is the first LAN address or the loopback URL. `/ui` reports status and inbox links. Only active cards appear in the above-editor widget.
+
+Each `card.committed` payload contains `commitId`, `commitSeq`, `uid`, `cardId`, `sessionId`, `title`, `kind`, `action`, `committedState`, `note` and `committedAt`. The action is `commit` or `dismiss`. The daemon writes `commits/<commitId>.json` atomically before notification. This snapshot also records `revision` and `deliveryStatus`. Restart restores the monotonic sequence, reconciles `cards/<uid>.json` against matching revisions and requeues every unacknowledged snapshot.
+
+Delivery is at least once. The extension tracks `commitId` for both records and follow-ups, including entries restored from the session. For a new submission it performs these operations in order.
+
+```ts
+pi.appendEntry("pi-ui-hub/commit", payload);
+pi.sendMessage(
+  { customType: "pi-ui-hub/commit", content: formattedMarkdown, display: true, details: payload },
+  { triggerTurn: true, deliverAs: "followUp" }
+);
+```
+
+Only then does it acknowledge the commit. A lost acknowledgment causes replay to the same session. Acknowledgment means Pi accepted the follow-up, with no guarantee that the resulting model turn has finished.
