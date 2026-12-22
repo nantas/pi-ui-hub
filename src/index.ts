@@ -16,9 +16,22 @@ const parameters = Type.Object({
   summary_markdown: Type.String({ minLength: 1, description: 'Self-contained static summary for the session history.' }),
   html: Type.Optional(Type.String({ description: 'Required to publish. An HTML fragment inside an isolated iframe.' })),
   script: Type.Optional(Type.String()),
-  initial_state: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+  initial_state: Type.Optional(Type.Union([
+    Type.Unsafe<Record<string, unknown>>({ type: 'object', additionalProperties: true }),
+    Type.String(),
+  ], { description: 'Initial JSON object exposed as window.ui.state. Bridges may encode the object as JSON text.' })),
   action: Type.Optional(Type.Enum(['publish', 'close'] as const, { type: 'string', default: 'publish' })),
 });
+
+function decodeInitialState(value: unknown) {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); }
+    catch { throw new Error('initial_state must contain valid JSON'); }
+  }
+  if (!isObject(value)) throw new Error('initial_state must be a JSON object');
+  return value;
+}
 
 function counts(summary: Summary) {
   return `${summary.pendingDecisions} pending decisions · ${summary.unreadBriefs} unread briefs`;
@@ -115,7 +128,8 @@ export default function uiHub(pi: ExtensionAPI) {
     async execute(_callId, params, _signal, _onUpdate, ctx) {
       const sessionId = ctx.sessionManager.getSessionId();
       const { card_id: cardId, title, kind, summary_markdown: summaryMarkdown, html, script,
-        initial_state: initialState, action = 'publish' } = params;
+        action = 'publish' } = params;
+      const initialState = decodeInitialState(params.initial_state);
       const input = { sessionId, sessionName: ctx.sessionManager.getSessionName(), cwd: ctx.cwd,
         cardId, title, kind, summaryMarkdown, html, script, initialState, action };
       validatePublication(input);

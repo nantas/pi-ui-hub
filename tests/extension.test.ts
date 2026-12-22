@@ -3,9 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { discoverAndLoadExtensions, SessionManager, type ExtensionCommandContext, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
+import { validateToolArguments, type ToolCall } from '@earendil-works/pi-ai';
 import { ensureDaemon } from '../src/daemon/bootstrap.ts';
 import { startServer } from '../src/daemon/server.ts';
-import type { Commit } from '../src/protocol.ts';
+import { readJson } from '../src/daemon/store.ts';
+import type { Card, Commit } from '../src/protocol.ts';
 import { alive, eventually, isolate, post, publish, snapshot } from './helpers.ts';
 
 function context(cwd: string, sessionManager: SessionManager) {
@@ -117,6 +119,42 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
     assert.equal((globalThis as Record<symbol, unknown>)[Symbol.for('pi-ui-hub.registered')], undefined);
   } finally {
     await shutdown({ type: 'session_shutdown', reason: 'quit' }, ctx);
+    await stop();
+  }
+});
+
+test('present_ui preserves open initial_state objects and decodes bridge JSON through Pi validation', { timeout: 15000 }, async t => {
+  const home = isolate(t);
+  const { stop } = await startServer();
+  const { ctx } = context(home, SessionManager.inMemory(home));
+  const { extensions: [extension], errors } = await discoverAndLoadExtensions([resolve('./src/index.ts')], home, home);
+  assert.deepEqual(errors, []);
+  try {
+    const tool = extension.tools.get('present_ui')!.definition;
+    const execute = async (initial_state: ToolCall['arguments'][string]) => {
+      const args = validateToolArguments(tool, {
+        type: 'toolCall', id: 'state', name: 'present_ui',
+        arguments: { card_id: 'damage', kind: 'brief', title: 'Damage calculator',
+          summary_markdown: 'Compare base damage.', html: '<p>Damage</p>', initial_state },
+      });
+      const result = await tool.execute('state', args, undefined, undefined, ctx);
+      const { uid, status } = result.details as { uid: string; status: string };
+      assert.equal(status, 'published');
+      return readJson<Card>(join(home, 'cards', `${uid}.json`))!.initialState;
+    };
+    const initial = { baseDmg: 42, nested: { ok: true } };
+    assert.deepEqual(await execute(initial), initial);
+    assert.deepEqual(await execute('{"baseDmg":42}'), { baseDmg: 42 });
+    const schema = JSON.parse(JSON.stringify(tool.parameters)).properties.initial_state;
+    const object = schema.anyOf?.find((branch: { type: string }) => branch.type === 'object') ?? schema;
+    assert.equal(object.type, 'object');
+    assert.equal(object.additionalProperties, true);
+    assert.ok(!('patternProperties' in object));
+    for (const invalid of [[1, 2], '[1,2]', 'not JSON', '42', 'false', 'null', '"text"', 42, true]) {
+      await assert.rejects(execute(invalid), /initial_state/);
+    }
+  } finally {
+    await extension.handlers.get('session_shutdown')![0]({ type: 'session_shutdown', reason: 'quit' }, ctx);
     await stop();
   }
 });
