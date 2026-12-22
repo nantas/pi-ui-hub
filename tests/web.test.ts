@@ -108,3 +108,14 @@ test('briefs offer only a read action and decisions expose draft review until re
   assert.ok(dismissed.includes('Dismissed'));
   assert.ok(!dismissed.includes('data-action='));
 });
+
+test('sandbox stylesheet distinguishes active vs inactive toggle buttons and preserves host notes over empty iframe notes', { timeout: 10000 }, async t => {
+  isolate(t);
+  const { info, stop } = await startServer();
+  t.after(stop);
+  const { uid } = await publish(info, 'A', { html: '<button class="ui-btn" aria-pressed="true">A</button><button class="ui-btn" aria-pressed="false">B</button>' });
+  const raw = await (await fetch(info.localUrl + '/cards/' + uid)).text();
+  assert.ok(raw.includes('[aria-pressed="false"]'));
+  assert.ok(raw.includes('[aria-pressed="true"]'));
+  assert.ok(raw.includes("typeof note === 'string' && note.trim() ? note : document.getElementById('note')?.value"));
+});

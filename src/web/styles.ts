@@ -42,9 +42,17 @@ summary:hover, details[open] > summary { color: var(--ui-accent) }
 .ui-control:enabled:hover { border-color: var(--ui-accent) }
 .ui-control::placeholder { color: var(--ui-muted) }
 .ui-btn { font-weight: 600; cursor: pointer; color: var(--ui-on-accent); background: var(--ui-accent); border: 1px solid transparent }
-.ui-btn.secondary { color: var(--ui-accent); background: transparent; border-color: var(--ui-border) }
+.ui-btn.secondary, :is(button,.ui-btn):is([aria-pressed="false"],[aria-selected="false"],[data-active="false"]) {
+  color: var(--ui-text); background: transparent; border: 1px solid var(--ui-border); font-weight: 500
+}
+.ui-btn.secondary { color: var(--ui-accent); font-weight: 600 }
+:is(button,.ui-btn):is([aria-pressed="true"],[aria-selected="true"],[data-active="true"]) {
+  color: var(--ui-on-accent); background: var(--ui-accent); border: 1px solid var(--ui-accent); font-weight: 650
+}
 .ui-btn:enabled:hover { background: color-mix(in srgb, var(--ui-accent) 85%, var(--ui-text)) }
-.ui-btn.secondary:enabled:hover { background: var(--ui-surface); border-color: currentColor }
+:is(.ui-btn.secondary,button[aria-pressed="false"],.ui-btn[aria-pressed="false"],button[aria-selected="false"],.ui-btn[aria-selected="false"],button[data-active="false"],.ui-btn[data-active="false"]):enabled:hover {
+  color: var(--ui-accent); background: var(--ui-surface); border-color: currentColor
+}
 .ui-btn:enabled:active { opacity: .8 }
 :disabled { opacity: .65; cursor: not-allowed }
 @media (max-width: 36rem) { h1 { font-size: 1.875rem } }
@@ -76,15 +84,21 @@ img,svg,video,canvas { max-width: 100%; height: auto }
 .ui-callout { color: var(--ui-accent) }
 .ui-kpi { font-size: 1.375rem; font-weight: 650 }
 .ui-stat-row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; color: var(--ui-accent); font-size: 1rem; font-weight: 600 }
+.ui-stat-row > * { display: inline-flex; align-items: baseline; gap: .45rem }
+.ui-stat-row span { color: var(--ui-muted); font-weight: 450 }
 .ui-table { width: 100%; border-collapse: collapse; font-size: 1rem; text-align: start }
 .ui-table :is(th,td) { padding: .65rem .5rem; border-bottom: 1px solid var(--ui-border); text-align: inherit; vertical-align: top }
 .ui-table th { background: var(--ui-surface) }
 .ui-options { padding: 0; margin-inline: 0; border: 0; display: grid; gap: .5rem }
 .ui-options legend { font-weight: 600; padding: 0 0 .6rem }
+label.ui-control { display: grid; gap: .35rem; padding: .75rem 1rem; background: var(--ui-surface); border-color: var(--ui-border) }
 .ui-choice { display: flex; align-items: center; gap: .8rem; padding: .75rem 1rem; border: 1px solid var(--ui-border);
   border-radius: .375rem; min-height: 44px; font-size: 1rem; cursor: pointer }
 .ui-choice:hover { background: var(--ui-surface) }
-.ui-choice:has(:checked) { color: var(--ui-accent); background: var(--ui-surface); border-color: currentColor }
+.ui-choice:is(.is-selected,:has(:checked)) {
+  color: var(--ui-text); background: color-mix(in srgb, var(--ui-accent) 13%, var(--ui-bg));
+  border: 2px solid var(--ui-accent); padding: calc(.75rem - 1px) calc(1rem - 1px)
+}
 .ui-choice:has(:disabled) { cursor: not-allowed; color: var(--ui-muted) }
 input[type=range] { width: 100%; min-height: 44px; margin: 0; padding: 0; cursor: pointer }
 input:is([type=checkbox],[type=radio]) { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; vertical-align: middle }

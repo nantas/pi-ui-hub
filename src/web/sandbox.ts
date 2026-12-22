@@ -70,7 +70,7 @@ async function submit(action, payload, note) {
     const response = await fetch('/api/cards/' + uid + (read ? '/read' : '/commit'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(read ? { revision } : {
-        action, revision, committedState: payload, note: note ?? document.getElementById('note')?.value ?? ''
+        action, revision, committedState: payload, note: (typeof note === 'string' && note.trim() ? note : document.getElementById('note')?.value ?? '')
       })
     });
     const result = await response.json();
