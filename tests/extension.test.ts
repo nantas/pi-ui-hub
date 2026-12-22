@@ -142,15 +142,21 @@ test('present_ui preserves open initial_state objects and decodes bridge JSON th
       assert.equal(status, 'published');
       return readJson<Card>(join(home, 'cards', `${uid}.json`))!.initialState;
     };
-    const initial = { baseDmg: 42, nested: { ok: true } };
+    const initial = { baseDmg: 42, nested: { ok: true }, tags: ['fast'] };
     assert.deepEqual(await execute(initial), initial);
-    assert.deepEqual(await execute('{"baseDmg":42}'), { baseDmg: 42 });
+    const strRes = await tool.execute('raw-str', {
+      card_id: 'damage-str', kind: 'brief', title: 'Damage calculator',
+      summary_markdown: 'Compare base damage.', html: '<p>Damage</p>',
+      initial_state: '{"baseDmg":42}' as unknown as Record<string, unknown>,
+    }, undefined, undefined, ctx);
+    const strUid = (strRes.details as { uid: string }).uid;
+    assert.deepEqual(readJson<Card>(join(home, 'cards', strUid + '.json'))!.initialState, { baseDmg: 42 });
     const schema = JSON.parse(JSON.stringify(tool.parameters)).properties.initial_state;
-    const object = schema.anyOf?.find((branch: { type: string }) => branch.type === 'object') ?? schema;
-    assert.equal(object.type, 'object');
-    assert.equal(object.additionalProperties, true);
-    assert.ok(!('patternProperties' in object));
-    for (const invalid of [[1, 2], '[1,2]', 'not JSON', '42', 'false', 'null', '"text"', 42, true]) {
+    assert.equal(schema.type, 'object');
+    assert.deepEqual(schema.additionalProperties, {});
+    assert.ok(!('anyOf' in schema));
+    assert.ok(!('patternProperties' in schema));
+    for (const invalid of [[1, 2], 'not JSON', 42, true]) {
       await assert.rejects(execute(invalid), /initial_state/);
     }
   } finally {

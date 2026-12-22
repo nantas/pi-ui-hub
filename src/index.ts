@@ -16,10 +16,11 @@ const parameters = Type.Object({
   summary_markdown: Type.String({ minLength: 1, description: 'Self-contained static summary for the session history.' }),
   html: Type.Optional(Type.String({ description: 'Required to publish. An HTML fragment inside an isolated iframe.' })),
   script: Type.Optional(Type.String()),
-  initial_state: Type.Optional(Type.Union([
-    Type.Unsafe<Record<string, unknown>>({ type: 'object', additionalProperties: true }),
-    Type.String(),
-  ], { description: 'Initial JSON object exposed as window.ui.state. Bridges may encode the object as JSON text.' })),
+  initial_state: Type.Optional(Type.Unsafe<Record<string, unknown>>({
+    type: 'object',
+    additionalProperties: {},
+    description: 'Initial JSON object exposed as window.ui.state.',
+  })),
   action: Type.Optional(Type.Enum(['publish', 'close'] as const, { type: 'string', default: 'publish' })),
 });
 
