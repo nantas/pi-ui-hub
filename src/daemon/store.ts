@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { Card, Commit, Publication, Snapshot, State, Summary } from '../protocol.ts';
+import type { Card, Commit, Publication, Snapshot, State, Summary, SummaryItem } from '../protocol.ts';
 
 export function stateHome() {
   const home = process.env.PI_UI_HUB_HOME || join(homedir(), '.pi', 'agent', 'ui-hub');
@@ -65,10 +65,22 @@ export function openStore(home: string) {
 
   function summary(sessionId: string): Summary {
     const open = list().filter(card => card.sessionId === sessionId && ['pending', 'unread'].includes(card.status));
-    const unreadBriefs = open.filter(card => card.status === 'unread').length;
     const latest = open[0];
-    return { unreadBriefs, pendingDecisions: open.length - unreadBriefs,
-      latest: latest && { uid: latest.uid, title: latest.title } };
+    const items: SummaryItem[] = [...open]
+      .sort((a, b) => {
+        const aRank = a.status === 'pending' ? 0 : 1;
+        const bRank = b.status === 'pending' ? 0 : 1;
+        if (aRank !== bRank) return aRank - bRank;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      })
+      .map(({ uid, cardId, title, kind, status, updatedAt }) => ({ uid, cardId, title, kind, status, updatedAt }));
+    const unreadBriefs = open.filter(card => card.status === 'unread').length;
+    return {
+      unreadBriefs,
+      pendingDecisions: open.length - unreadBriefs,
+      latest: latest && { uid: latest.uid, title: latest.title },
+      items,
+    };
   }
 
   function publish(input: Publication) {
@@ -79,8 +91,9 @@ export function openStore(home: string) {
       status: input.kind === 'decision' ? 'pending' : 'unread' });
   }
 
-  function markRead(card: Card) {
-    if (card.status === 'unread') save({ ...card, status: 'read', updatedAt: new Date().toISOString() });
+  function markRead(card: Card): Card | undefined {
+    if (card.status !== 'unread') return undefined;
+    return save({ ...card, status: 'read', updatedAt: new Date().toISOString() });
   }
 
   function commit(card: Card, action: Commit['action'], committedState: State, note: string) {

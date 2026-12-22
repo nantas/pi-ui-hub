@@ -2,7 +2,17 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type ServerResponse, type IncomingMessage, type Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { isObject, validatePublication, type DaemonInfo, type Publication, type Snapshot, type State } from '../protocol.ts';
+import {
+  isObject,
+  REQUIRED_CAPABILITIES,
+  validatePublication,
+  type Card,
+  type DaemonInfo,
+  type Publication,
+  type Snapshot,
+  type State,
+  type SummaryItem,
+} from '../protocol.ts';
 import { renderCard, renderInbox } from '../web/pages.ts';
 import { atomicWrite, openStore, readJson, stateHome } from './store.ts';
 
@@ -25,6 +35,11 @@ async function body(req: IncomingMessage): Promise<State> {
 
 function emit(res: ServerResponse, event: string, data: unknown) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function toSummaryItem(card: Card): SummaryItem {
+  const { uid, cardId, title, kind, status, updatedAt } = card;
+  return { uid, cardId, title, kind, status, updatedAt };
 }
 
 function deliver(res: ServerResponse, snapshot: Snapshot) {
@@ -67,11 +82,15 @@ export async function startServer() {
     }
   }
 
-  function changed(sessionId: string, snapshot?: Snapshot) {
+  const capabilities = [...REQUIRED_CAPABILITIES];
+
+  function changed(sessionId: string, snapshot?: Snapshot, readCard?: Card, closedUid?: string) {
     const summary = store.summary(sessionId);
     for (const [res, owner] of streams) {
       if (!owner) emit(res, 'inbox.changed', {});
       if (owner === sessionId) {
+        if (closedUid) emit(res, 'card.closed', { uid: closedUid });
+        if (readCard) emit(res, 'card.read', toSummaryItem(readCard));
         emit(res, 'session.summary', summary);
         if (snapshot) deliver(res, snapshot);
       }
@@ -92,7 +111,9 @@ export async function startServer() {
     if (path === '/api/cards' || session || ack) {
       if (req.headers['x-pi-local-key'] !== localIPCKey) return json(res, { error: 'Unauthorized' }, 401);
     }
-    if (get && path === '/api/health') return json(res, { version: 1, pid: process.pid, startedAt: info.startedAt });
+    if (get && path === '/api/health') {
+      return json(res, { version: 1, capabilities, pid: process.pid, startedAt: info.startedAt });
+    }
     if (get && path === '/api/public/events') return subscribe(res);
     if (get && session) {
       const id = decodeURIComponent(session[1]);
@@ -107,7 +128,7 @@ export async function startServer() {
       try { validatePublication(data); } catch (error) { return json(res, { error: (error as Error).message }, 400); }
       const card = store.publish(data);
       if (!card) return json(res, { error: 'Unknown card' }, 404);
-      const summary = changed(card.sessionId);
+      const summary = changed(card.sessionId, undefined, undefined, data.action === 'close' ? card.uid : undefined);
       return json(res, { uid: card.uid, status: data.action === 'close' ? 'closed' : 'published', summary });
     }
     const action = /^\/api\/cards\/([^/]+)\/(read|commit)$/.exec(path);
@@ -123,8 +144,8 @@ export async function startServer() {
       }
       if (action[2] === 'read') {
         if (card.kind !== 'brief') return json(res, { error: 'Decision requires commit or dismissal' }, 409);
-        store.markRead(card);
-        changed(card.sessionId);
+        const updated = store.markRead(card);
+        if (updated) changed(card.sessionId, undefined, updated);
         return json(res, { status: 'read' });
       }
       if (!['pending', 'unread', 'read'].includes(card.status)) return json(res, { error: 'Card already resolved' }, 409);
@@ -137,8 +158,22 @@ export async function startServer() {
       return json(res, { commitId: snapshot.commitId, commitSeq: snapshot.commitSeq, deliveryStatus: snapshot.deliveryStatus,
         message: `Queued for delivery to ${card.sessionName || card.sessionId}.` });
     }
+    const openMatch = /^\/open\/([^/]+)$/.exec(path);
+    if (get && openMatch) {
+      const openUid = decodeURIComponent(openMatch[1]);
+      const openCard = store.cards.get(openUid);
+      if (!openCard) return json(res, { error: 'Not found' }, 404);
+      const purpose = `${req.headers.purpose ?? ''} ${req.headers['sec-purpose'] ?? ''} ${req.headers['x-moz'] ?? ''}`.toLowerCase();
+      const isPrefetch = purpose.includes('prefetch') || purpose.includes('prerender');
+      if (!isPrefetch && openCard.kind === 'brief' && openCard.status === 'unread') {
+        const updated = store.markRead(openCard);
+        if (updated) changed(openCard.sessionId, undefined, updated);
+      }
+      res.writeHead(302, { Location: `/cards/${encodeURIComponent(openCard.uid)}` }).end();
+      return;
+    }
     const uid = /^\/cards\/([^/]+)$/.exec(path)?.[1];
-    const card = uid && store.cards.get(uid);
+    const card = uid ? store.cards.get(decodeURIComponent(uid)) : undefined;
     if (get && (path === '/' || card)) {
       res.setHeader('Content-Security-Policy', "default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(card ? renderCard(card) : renderInbox(store.list()));
@@ -183,10 +218,12 @@ export async function startServer() {
     const lanUrls = Object.values(networkInterfaces()).flat()
       .filter(n => n && !n.internal && n.family === 'IPv4' && ['0.0.0.0', '::', n.address].includes(bindHost))
       .map(n => `http://${n!.address}:${port}`);
-    info = { version: 1, pid: process.pid, bindHost, port, localUrl: `http://127.0.0.1:${port}`, lanUrls,
+    info = { version: 1, capabilities, pid: process.pid, bindHost, port, localUrl: `http://127.0.0.1:${port}`, lanUrls,
       localIPCKey, startedAt: new Date().toISOString() };
-    atomicWrite(configPath, { preferredPort: pinned === undefined ? port : config?.preferredPort ?? 4319,
-      bindHost: config?.bindHost ?? '0.0.0.0' });
+    atomicWrite(configPath, {
+      preferredPort: pinned === undefined ? port : config?.preferredPort ?? 4319,
+      bindHost: config?.bindHost ?? bindHost,
+    });
     atomicWrite(join(home, 'daemon.json'), info);
     return { info, stop };
   } catch (error) {

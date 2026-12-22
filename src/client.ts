@@ -1,4 +1,4 @@
-import type { Commit, DaemonInfo, Summary } from './protocol.ts';
+import type { Commit, DaemonInfo, Summary, SummaryItem } from './protocol.ts';
 
 async function request(info: DaemonInfo, path: string, signal: AbortSignal, data?: unknown) {
   const response = await fetch(info.localUrl + path, {
@@ -15,7 +15,11 @@ export async function call<T>(info: DaemonInfo, path: string, data?: unknown): P
   return res.json();
 }
 
-type HubEvent = { event: 'session.summary'; data: Summary } | { event: 'card.committed'; data: Commit };
+type HubEvent =
+  | { event: 'session.summary'; data: Summary }
+  | { event: 'card.committed'; data: Commit }
+  | { event: 'card.read'; data: SummaryItem }
+  | { event: 'card.closed'; data: { uid: string } };
 
 export async function* events(info: DaemonInfo, sessionId: string, signal: AbortSignal): AsyncGenerator<HubEvent> {
   const res = await request(info, `/api/sessions/${encodeURIComponent(sessionId)}/events`, signal);
@@ -27,7 +31,7 @@ export async function* events(info: DaemonInfo, sessionId: string, signal: Abort
     while ((end = buffer.indexOf('\n\n')) !== -1) {
       const frame = buffer.slice(0, end);
       buffer = buffer.slice(end + 2);
-      const match = /^event: (session.summary|card.committed)\ndata: (.+)$/s.exec(frame);
+      const match = /^event: (session\.summary|card\.committed|card\.read|card\.closed)\ndata: (.+)$/s.exec(frame);
       if (match) yield { event: match[1], data: JSON.parse(match[2]) } as HubEvent;
     }
   }

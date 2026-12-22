@@ -6,9 +6,9 @@ The Node daemon owns cards, commits and delivery state. Pi owns the conversation
 
 The state root is `PI_UI_HUB_HOME` or `~/.pi/agent/ui-hub`. `config.json` stores `preferredPort` (default `4319`) and `bindHost` (default `0.0.0.0`). `PI_UI_HUB_HOST` and `PI_UI_HUB_PORT` override them. A busy preferred port falls back to an OS-assigned port and saves the result. A pinned port must be available. Port `0` explicitly requests an available port.
 
-The daemon atomically replaces `daemon.json` with mode `0600`. Its fields are `version: 1`, `pid`, `bindHost`, `port`, `localUrl`, `lanUrls`, `localIPCKey` and `startedAt` (UTC ISO timestamp). `localUrl` is `http://127.0.0.1:<port>`. LAN URLs use non-internal IPv4 interfaces. Keep the management key private.
+The daemon atomically replaces `daemon.json` with mode `0600`. Its fields are `version: 1`, `capabilities` (`["summary-items", "open-link"]`), `pid`, `bindHost`, `port`, `localUrl`, `lanUrls`, `localIPCKey` and `startedAt` (UTC ISO timestamp). `localUrl` is `http://127.0.0.1:<port>`. LAN URLs use non-internal IPv4 interfaces. Keep the management key private.
 
-Clients probe `GET /api/health` over loopback with an 800 ms timeout and check `version`, `pid` and `startedAt` against discovery metadata. If needed, a client creates `daemon.lock` exclusively, repeats discovery, starts a detached Node child and transfers lock ownership to its PID. A live owner retains the lock even during a slow probe. Contenders reclaim dead owners and wait for health before using the daemon. Pi shutdown aborts its subscription. The daemon keeps running.
+Clients probe `GET /api/health` over loopback with an 800 ms timeout and check `version`, `pid`, `startedAt` and required `capabilities` against discovery metadata. If a healthy daemon in the same state directory lacks required capabilities, the client serializes an upgrade lock, verifies that `daemon.lock` in that directory is owned by the same PID and that the running process's working directory matches that state directory (refusing to signal with a manual-upgrade diagnostic otherwise), persists the daemon's `bindHost` into `config.json` so upgrading clients cannot widen a local-only listener, sends `SIGTERM`, waits for it to exit and restarts the daemon cleanly. If needed, a client creates `daemon.lock` exclusively, repeats discovery, starts a detached Node child and transfers lock ownership to its PID. A live owner retains the lock even during a slow probe. Contenders reclaim dead owners and wait for health before using the daemon. Pi shutdown aborts its subscription. The daemon keeps running.
 
 ## HTTP and SSE
 
@@ -21,8 +21,8 @@ All management requests require `X-Pi-Local-Key` equal to `localIPCKey`. A missi
 | Method and route | Effect |
 | --- | --- |
 | `POST /api/cards` | Publish, update in place or close. Returns `{ uid, status, summary }` with status `published` or `closed`. Closing an unknown card returns 404. |
-| `GET /api/sessions/:sessionId/summary` | Return `{ pendingDecisions, unreadBriefs, latest? }`. `latest` holds the most recent active card's `uid` and `title`. |
-| `GET /api/sessions/:sessionId/events` | Send `session.summary`, replay this session's outstanding `card.committed` events in sequence order and stream subsequent changes for this session. |
+| `GET /api/sessions/:sessionId/summary` | Return `{ pendingDecisions, unreadBriefs, latest?, items }`. `latest` holds the most recent active card's `uid` and `title`. `items` lists active cards ordered with pending decisions before unread briefs, newest first within each group. |
+| `GET /api/sessions/:sessionId/events` | Send `session.summary`, replay this session's outstanding `card.committed` events in sequence order and stream subsequent `session.summary`, `card.read`, `card.closed` and `card.committed` changes for this session. |
 | `POST /api/commits/:commitId/ack` | Send `{}` after recording and forwarding a commit. This idempotently marks the snapshot `delivered` and removes it from replay. |
 
 A publication body can look like this.
@@ -54,6 +54,7 @@ These routes are accessible to anyone who can reach the listener. A LAN submissi
 | `GET /` | Render the grouped inbox. |
 | `GET /api/public/events` | Stream `inbox.changed` with `{}` so browsers can refresh the inbox. No commit payloads are broadcast. |
 | `GET /cards/:uid` | Render the isolated view, collapsible provenance and Markdown snapshot, and actions for the card kind and status. |
+| `GET /open/:uid` | Dedicated click-entry redirect to `/cards/:uid` (`302 Found`, `Cache-Control: no-store`). For real (non-prefetch) navigation on an unread brief, marks the brief `read`, emits `card.read` and `session.summary` to the owning session, and refreshes the inbox. Prefetch headers (`Purpose`, `Sec-Purpose`, `X-Moz`) skip marking read; unmarked GET previews cannot be distinguished from user clicks. Decisions remain `pending`. |
 | `POST /api/cards/:uid/read` | Mark a brief `read` without waking Pi. Decisions require commit or dismissal. |
 | `POST /api/cards/:uid/commit` | Accept `{ action: "commit" | "dismiss", committedState: object, note: string }`. Return `commitId`, `commitSeq`, `deliveryStatus: "pending_delivery"` and a queue confirmation. |
 
@@ -86,7 +87,7 @@ The host only accepts `postMessage` events from the active iframe window with or
 
 ## Pi session contract
 
-`present_ui` accepts `card_id`, `title`, `kind` (`brief` or `decision`), non-empty `summary_markdown`, `html` (required for publish), optional `script`, optional object `initial_state` and optional `action` (`publish` by default or `close`). Pi supplies session ID, name and working directory. The tool returns immediately after the daemon's response, with readable text containing the URL and static summary. `details` holds `status`, `cardId`, `uid`, `sessionId`, `kind`, `title`, `action`, `url`, `localUrl`, `lanUrls` and `summaryMarkdown`. The primary URL is the first LAN address or the loopback URL. `/ui` reports status and inbox links. Only active cards appear in the above-editor widget.
+`present_ui` accepts `card_id`, `title`, `kind` (`brief` or `decision`), non-empty `summary_markdown`, `html` (required for publish), optional `script`, optional object `initial_state` and optional `action` (`publish` by default or `close`). Pi supplies session ID, name and working directory. The tool returns immediately after the daemon's response, with readable text containing the URL and static summary. `details` holds `status`, `cardId`, `uid`, `sessionId`, `kind`, `title`, `action`, `url`, `localUrl`, `lanUrls` and `summaryMarkdown`. The primary URL is the first LAN address or the loopback URL. `/ui` reports status, pending items and inbox links. Above the editor, a live tree widget shows the real-time pending total, up to 6 indented rows (decisions before briefs, overflow folded and expandable via tool expansion or collapsible by clicking the heading), and a dedicated clickable link tag wrapped in OSC 8 targeting `/open/:uid` (falling back to a plain URL when the terminal does not advertise hyperlinks). Briefs marked read stay dimmed with strikethrough for the remainder of the current turn and hide automatically on the next `agent_start`.
 
 Each `card.committed` payload contains `commitId`, `commitSeq`, `uid`, `cardId`, `sessionId`, `title`, `kind`, `action`, `committedState`, `note` and `committedAt`. The action is `commit` or `dismiss`. The daemon writes `commits/<commitId>.json` atomically before notification. This snapshot also records `revision` and `deliveryStatus`. Restart restores the monotonic sequence, reconciles `cards/<uid>.json` against matching revisions and requeues every unacknowledged snapshot.
 

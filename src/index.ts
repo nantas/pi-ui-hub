@@ -3,15 +3,18 @@ import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-a
 import { Type } from 'typebox';
 import { call, events } from './client.ts';
 import { ensureDaemon } from './daemon/bootstrap.ts';
-import { cardUrls, isObject, validatePublication, type Commit, type DaemonInfo, type Summary } from './protocol.ts';
+import { formatStatusSummary, sanitizeTitle, UiHubOverlay } from './overlay.ts';
+import { cardUrls, isObject, validatePublication, type Commit, type Summary } from './protocol.ts';
 
 const registered = Symbol.for('pi-ui-hub.registered');
 const customType = 'pi-ui-hub/commit';
-const widget = 'pi-ui-hub';
 
 const parameters = Type.Object({
   card_id: Type.String({ minLength: 1 }),
-  title: Type.String({ minLength: 1 }),
+  title: Type.String({
+    minLength: 1,
+    description: 'Short descriptive title stating what this briefing or decision is about (shown directly in the TUI pending list).',
+  }),
   kind: Type.Enum(['brief', 'decision'] as const, { type: 'string' }),
   summary_markdown: Type.String({ minLength: 1, description: 'Self-contained static summary for the session history.' }),
   html: Type.Optional(Type.String({ description: 'Required to publish. An HTML fragment inside an isolated iframe.' })),
@@ -34,17 +37,6 @@ function decodeInitialState(value: unknown) {
   return value;
 }
 
-function counts(summary: Summary) {
-  return `${summary.pendingDecisions} pending decisions · ${summary.unreadBriefs} unread briefs`;
-}
-
-function render(ctx: ExtensionContext, summary: Summary, info: DaemonInfo) {
-  if (!ctx.hasUI) return;
-  const latest = summary.latest;
-  ctx.ui.setWidget(widget, latest ? [counts(summary), latest.title.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 100),
-    cardUrls(info, latest.uid).url] : undefined);
-}
-
 function format(commit: Commit) {
   const verb = commit.action === 'dismiss' ? 'Dismissed' : 'Committed';
   return `**${verb} ${commit.kind} — ${commit.title}** (${commit.cardId})\n\n` +
@@ -52,7 +44,13 @@ function format(commit: Commit) {
     (commit.note ? `Note\n\n${commit.note}\n\n` : '') + `Commit ${commit.commitSeq} · ${commit.committedAt}`;
 }
 
-async function subscribe(pi: ExtensionAPI, ctx: ExtensionContext, sessionId: string, signal: AbortSignal) {
+async function subscribe(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  sessionId: string,
+  overlay: UiHubOverlay | undefined,
+  signal: AbortSignal,
+) {
   const appended = new Set<string>();
   const sent = new Set<string>();
   for (const entry of ctx.sessionManager.getEntries()) {
@@ -68,8 +66,16 @@ async function subscribe(pi: ExtensionAPI, ctx: ExtensionContext, sessionId: str
       const info = await ensureDaemon();
       for await (const event of events(info, sessionId, signal)) {
         if (signal.aborted || ctx.sessionManager.getSessionId() !== sessionId) return;
+        if (event.event === 'card.closed') {
+          overlay?.forgetRead(event.data.uid);
+          continue;
+        }
+        if (event.event === 'card.read') {
+          overlay?.markReadInTurn(event.data, info);
+          continue;
+        }
         if (event.event === 'session.summary') {
-          render(ctx, event.data, info);
+          overlay?.updateSummary(event.data, info);
           continue;
         }
         const payload = event.data;
@@ -100,23 +106,29 @@ export default function uiHub(pi: ExtensionAPI) {
   const globals = globalThis as Record<symbol, unknown>;
   if (globals[registered]) return;
   globals[registered] = true;
-  let active: { id: string; controller: AbortController; ctx: ExtensionContext } | undefined;
+  let active: { id: string; controller: AbortController; ctx: ExtensionContext; overlay?: UiHubOverlay } | undefined;
 
   function detach() {
     active?.controller.abort();
-    if (active?.ctx.hasUI) active.ctx.ui.setWidget(widget, undefined);
+    active?.overlay?.dispose();
     active = undefined;
   }
   function bind(_: unknown, ctx: ExtensionContext) {
     detach();
     const id = ctx.sessionManager.getSessionId();
     const controller = new AbortController();
-    active = { id, ctx, controller };
-    void subscribe(pi, ctx, id, controller.signal);
+    const overlay = ctx.hasUI ? new UiHubOverlay(ctx.ui) : undefined;
+    active = { id, ctx, controller, overlay };
+    void subscribe(pi, ctx, id, overlay, controller.signal);
   }
   pi.on('session_start', bind);
   // Older hosts emit a separate switch event. Current Pi reloads the extension on switch.
   (pi.on as (event: string, listener: typeof bind) => void)('session_switch', bind);
+  pi.on('agent_start', (_event, ctx) => {
+    if (active?.id === ctx.sessionManager.getSessionId()) {
+      active.overlay?.hideReadFromPreviousTurn();
+    }
+  });
   pi.on('session_shutdown', () => {
     detach();
     delete globals[registered];
@@ -137,7 +149,10 @@ export default function uiHub(pi: ExtensionAPI) {
       if (!active) bind(undefined, ctx);
       const info = await ensureDaemon();
       const { uid, status, summary } = await call<{ uid: string; status: string; summary: Summary }>(info, '/api/cards', input);
-      if (active?.id === sessionId) render(ctx, summary, info);
+      if (active?.id === sessionId) {
+        if (action === 'close') active.overlay?.forgetRead(uid);
+        active.overlay?.updateSummary(summary, info);
+      }
       const details = { status, cardId, uid, sessionId, kind, title, action, ...cardUrls(info, uid), summaryMarkdown };
       return { content: [{ type: 'text', text: `${title} (${status})\n${details.url}\n\n${summaryMarkdown}` }], details };
     },
@@ -149,7 +164,12 @@ export default function uiHub(pi: ExtensionAPI) {
       const info = await ensureDaemon();
       const id = ctx.sessionManager.getSessionId();
       const summary = await call<Summary>(info, `/api/sessions/${encodeURIComponent(id)}/summary`);
-      ctx.ui.notify([`UI Hub online · PID ${info.pid} · session ${id}`, counts(summary), ...info.lanUrls, info.localUrl].join('\n'), 'info');
+      const items = (summary.items ?? []).slice(0, 6).map(item =>
+        `  ${item.kind === 'decision' ? '!' : '○'} ${sanitizeTitle(item.title)} — ${cardUrls(info, item.uid).url}`);
+      ctx.ui.notify(
+        [`UI Hub online · PID ${info.pid} · session ${id}`, formatStatusSummary(summary), ...items, ...info.lanUrls, info.localUrl].join('\n'),
+        'info',
+      );
     },
   });
 }

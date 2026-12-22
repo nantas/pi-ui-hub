@@ -1,5 +1,9 @@
+export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link'] as const;
+export type DaemonCapability = (typeof REQUIRED_CAPABILITIES)[number];
+
 export interface DaemonInfo {
   version: 1;
+  capabilities?: string[];
   pid: number;
   bindHost: string;
   port: number;
@@ -7,6 +11,11 @@ export interface DaemonInfo {
   lanUrls: string[];
   localIPCKey: string;
   startedAt: string;
+}
+
+export function hasRequiredCapabilities(capabilities: unknown): boolean {
+  if (!Array.isArray(capabilities)) return false;
+  return REQUIRED_CAPABILITIES.every(capability => capabilities.includes(capability));
 }
 
 export type State = Record<string, unknown>;
@@ -32,10 +41,13 @@ export interface Card extends Publication {
   status: 'pending' | 'unread' | 'read' | 'committed' | 'dismissed' | 'closed';
 }
 
+export type SummaryItem = Pick<Card, 'uid' | 'cardId' | 'title' | 'kind' | 'status' | 'updatedAt'>;
+
 export interface Summary {
   pendingDecisions: number;
   unreadBriefs: number;
   latest?: Pick<Card, 'uid' | 'title'>;
+  items: SummaryItem[];
 }
 
 export interface Commit extends Pick<Card, 'uid' | 'cardId' | 'sessionId' | 'title' | 'kind'> {
@@ -71,8 +83,12 @@ export function validatePublication(p: Publication) {
 }
 
 export function cardUrls(info: DaemonInfo, uid: string) {
-  const path = `/cards/${uid}`;
+  const path = `/cards/${encodeURIComponent(uid)}`;
   const localUrl = info.localUrl + path;
   const lanUrls = info.lanUrls.map(url => url + path);
   return { localUrl, lanUrls, url: lanUrls[0] ?? localUrl };
+}
+
+export function cardOpenUrl(info: DaemonInfo, uid: string) {
+  return `${info.localUrl}/open/${encodeURIComponent(uid)}`;
 }

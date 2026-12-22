@@ -2,22 +2,69 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { discoverAndLoadExtensions, SessionManager, type ExtensionCommandContext, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
+import {
+  discoverAndLoadExtensions,
+  SessionManager,
+  type ExtensionCommandContext,
+  type ExtensionToolContext,
+  type Theme,
+} from '@earendil-works/pi-coding-agent';
 import { validateToolArguments, type ToolCall } from '@earendil-works/pi-ai';
+import {
+  getOsc8LinkAtColumn,
+  stripTerminalSequences,
+  visibleWidth,
+  type Component,
+  type TUI,
+} from '@earendil-works/pi-tui';
 import { ensureDaemon } from '../src/daemon/bootstrap.ts';
 import { startServer } from '../src/daemon/server.ts';
 import { readJson } from '../src/daemon/store.ts';
 import type { Card, Commit } from '../src/protocol.ts';
 import { alive, eventually, isolate, post, publish, snapshot } from './helpers.ts';
 
+function fakeTheme(): Theme {
+  return {
+    fg: (_color: string, text: string) => text,
+    bg: (_color: string, text: string) => text,
+    bold: (text: string) => text,
+    italic: (text: string) => text,
+    underline: (text: string) => text,
+    inverse: (text: string) => text,
+    strikethrough: (text: string) => `~~${text}~~`,
+  } as unknown as Theme;
+}
+
 function context(cwd: string, sessionManager: SessionManager) {
   const widgets: (string[] | undefined)[] = [];
   const notifications: string[] = [];
+  const theme = fakeTheme();
+  let component: Component | undefined;
+  const capture = () => {
+    widgets.push(component ? [...component.render(100)] : undefined);
+  };
+  const tui = {
+    requestRender() { capture(); },
+  } as unknown as TUI;
   const ctx = { cwd, sessionManager, hasUI: true, ui: {
-    setWidget(key: string, lines: string[] | undefined) {
+    theme,
+    setWidget(
+      key: string,
+      content: string[] | ((tui: TUI, theme: Theme) => Component) | undefined,
+      options?: { placement?: string },
+    ) {
       assert.equal(key, 'pi-ui-hub');
-      assert.ok(!lines || lines.length <= 3);
-      widgets.push(lines);
+      if (typeof content === 'function') {
+        assert.equal(options?.placement, 'aboveEditor');
+        component = content(tui, theme);
+        capture();
+      } else if (Array.isArray(content)) {
+        component = undefined;
+        widgets.push(content);
+      } else {
+        component = undefined;
+        widgets.push(undefined);
+      }
     },
     notify(message: string) { notifications.push(message); },
   } } as unknown as ExtensionToolContext & ExtensionCommandContext;
@@ -68,7 +115,7 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
     };
     await extension.handlers.get('session_start')![0]({ type: 'session_start', reason: 'startup' }, ctx);
     const tool = extension.tools.get('present_ui')!.definition;
-    const input = { card_id: 'plan', title: 'Choose a date', kind: 'decision', summary_markdown: 'Ship on **Friday**?', html: '<p>Pick a day</p>' };
+    const input = { card_id: 'plan', title: 'Choose a date\nfor release', kind: 'decision', summary_markdown: 'Ship on **Friday**?', html: '<p>Pick a day</p>' };
     const execute = (overrides = {}) => tool.execute('id', { ...input, ...overrides }, undefined, undefined, ctx);
     await assert.rejects(execute({ summary_markdown: ' ' }), /summaryMarkdown/);
     await assert.rejects(execute({ html: '' }), /html/);
@@ -80,9 +127,13 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
       url: `${info.localUrl}/cards/${details.uid}`, localUrl: `${info.localUrl}/cards/${details.uid}`, lanUrls: [] });
     assert.deepEqual(result.content, [{ type: 'text', text: `${input.title} (published)\n${details.url}\n\n${input.summary_markdown}` }]);
     assert.equal(deliveries.length, 0);
-    assert.match(widgets.at(-1)!.join(' '), /1 pending decisions.*Choose a date.*http/);
+    const activeLines = widgets.at(-1)!;
+    assert.match(stripTerminalSequences(activeLines[0]), /UI Hub \(1\) · 1 待决策/);
+    assert.match(stripTerminalSequences(activeLines[1]), /Choose a date for release.*去决策/);
     await extension.commands.get('ui')!.handler('', ctx);
-    assert.match(notifications.at(-1)!, /online.*\n1 pending decisions.*\nhttp/);
+    const uiNotice = notifications.at(-1)!;
+    assert.match(uiNotice, /online.*\n1 条待处理（1 待决策）\n  ! Choose a date for release — http/);
+    assert.doesNotMatch(uiNotice, /Choose a date\nfor release/);
     const committedState = { day: 'Friday' };
     const response = await post(info, details.uid, { committedState, note: 'After lunch' });
     const { commitId } = await response.json();
@@ -95,10 +146,39 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
     assert.deepEqual(entry?.data, expected);
     assert.equal(widgets.at(-1), undefined);
 
-    const brief = await execute({ card_id: 'notes', kind: 'brief' });
-    assert.match(widgets.at(-1)![0], /1 unread briefs/);
-    assert.equal((await post(info, (brief.details as { uid: string }).uid, {}, 'read')).status, 200);
+    const brief = await execute({ card_id: 'notes', kind: 'brief', title: '周报汇总' });
+    const briefUid = (brief.details as { uid: string }).uid;
+    const briefLines = widgets.at(-1)!;
+    assert.match(stripTerminalSequences(briefLines[0]), /UI Hub \(1\) · 1 未读简报/);
+    assert.match(stripTerminalSequences(briefLines[1]), /周报汇总.*查看/);
+    const oscLink = getOsc8LinkAtColumn(briefLines[1], visibleWidth(briefLines[1]) - 2);
+    if (oscLink) assert.equal(oscLink, `${info.localUrl}/open/${briefUid}`);
+
+    // Clicking the dedicated /open/:uid link marks the brief read immediately and keeps it dimmed until next turn.
+    const openRes = await fetch(`${info.localUrl}/open/${briefUid}`, { redirect: 'manual' });
+    assert.equal(openRes.status, 302);
+    assert.equal(openRes.headers.get('location'), `/cards/${briefUid}`);
+    await eventually(() => {
+      const latest = widgets.at(-1);
+      return !!latest && stripTerminalSequences(latest[0]).includes('UI Hub (0) · 本轮已读 1');
+    });
+    assert.match(stripTerminalSequences(widgets.at(-1)![1]), /✓ ~~周报汇总~~.*已读/);
+
+    // Next turn hides previously read briefs and unmounts the widget.
+    await extension.handlers.get('agent_start')![0]({ type: 'agent_start' }, ctx);
+    assert.equal(widgets.at(-1), undefined);
+
+    // Closing a brief that was marked read in this turn removes it even when closed from another client via SSE.
+    const brief2 = await execute({ card_id: 'notes-2', kind: 'brief', title: '临时简报' });
+    const brief2Uid = (brief2.details as { uid: string }).uid;
+    assert.equal((await fetch(`${info.localUrl}/open/${brief2Uid}`, { redirect: 'manual' })).status, 302);
+    await eventually(() => {
+      const latest = widgets.at(-1);
+      return !!latest && stripTerminalSequences(latest[0]).includes('UI Hub (0) · 本轮已读 1');
+    });
+    await publish(info, sessionId, { cardId: 'notes-2', kind: 'brief', action: 'close', html: undefined });
     await eventually(() => widgets.at(-1) === undefined);
+
     await execute();
     const closed = await execute({ action: 'close', html: undefined });
     assert.equal((closed.details as { status: string }).status, 'closed');
