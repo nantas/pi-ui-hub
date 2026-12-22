@@ -40,6 +40,9 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
     assert.ok(inbox.includes(field), field);
   }
   assert.ok(!inbox.includes(hostile));
+  assert.equal(inbox.match(/<script>/g)?.length, 1);
+  assert.equal(inbox.match(/<\/script>/g)?.length, 1);
+  assert.ok(!inbox.includes('</iframe>'));
   const page = await (await fetch(`${info.localUrl}/cards/${uid}`)).text();
   const frame = /<iframe sandbox="allow-scripts" srcdoc="([^"]+)" title=/.exec(page);
   assert.ok(frame);
@@ -53,6 +56,7 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
   assert.ok(document.includes(`http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'"`));
   for (const field of ['--ui-bg', '--ui-surface', '--ui-accent', 'prefers-color-scheme:dark', '.ui-stack', '.ui-grid',
     '.ui-card', '.ui-kpi', '.ui-table', '.ui-badge', '.ui-control', '.ui-btn', '.ui-callout', 'window.ui',
+    '.ui-prose', '.ui-lede', '.ui-options', '.ui-choice', '.ui-wide', '.ui-stat-row', '.ui-evidence',
     'setDraft(patch)', 'commit(payload', 'resize(height)', 'ResizeObserver', 'parent.postMessage']) assert.ok(document.includes(field), field);
   for (const field of ['Static summary', 'Review draft', 'event.source !== frame.contentWindow', "event.origin !== 'null'",
     'data?.uid !== uid', 'data.nonce !== nonce', 'data-action="commit"', 'data-action="dismiss"']) assert.ok(page.includes(field), field);
@@ -63,4 +67,44 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
   assert.equal((await post(info, uid, {}, 'read')).status, 409);
   const brief = await publish(info, 'B', { kind: 'brief' });
   assert.match(await (await fetch(`${info.localUrl}/cards/${brief.uid}`)).text(), /data-action="read"/);
+});
+
+test('inbox excerpts preserve meaning and escape plain text after removing Markdown', { timeout: 10000 }, async t => {
+  isolate(t);
+  const { info, stop } = await startServer();
+  t.after(stop);
+  await publish(info, 'A', {
+    cwd: '/work/forest/', sessionName: 'Combat & design',
+    summaryMarkdown: '## **结论**\n\n保留 `hit_stop`，见 [对比](https://example.com/results)。\n- *Keep* <script> & 2 < 3.'
+  });
+  const inbox = await (await fetch(info.localUrl)).text();
+  for (const field of ['>forest<', '/work/forest/', 'Combat &amp; design',
+    '结论 保留 hit_stop，见 对比。 Keep &lt;script&gt; &amp; 2 &lt; 3.']) assert.ok(inbox.includes(field), field);
+  assert.ok(!inbox.includes('https://example.com/results'));
+});
+
+test('briefs offer only a read action and decisions expose draft review until resolved', { timeout: 10000 }, async t => {
+  isolate(t);
+  const { info, stop } = await startServer();
+  t.after(stop);
+  const page = async (uid: string) => (await (await fetch(`${info.localUrl}/cards/${uid}`)).text()).split('<script>')[0];
+  const brief = await publish(info, 'A', { kind: 'brief' });
+  const unread = await page(brief.uid);
+  assert.ok(unread.includes('Mark as read'));
+  assert.ok(!/data-action="(commit|dismiss)"|<textarea|Review draft|id="preview"/.test(unread));
+  assert.equal((await post(info, brief.uid, {}, 'read')).status, 200);
+  const read = await page(brief.uid);
+  assert.ok(read.includes('Back to inbox'));
+  assert.ok(!read.includes('data-action='));
+  assert.equal((await post(info, brief.uid, {})).status, 200);
+  const decision = await publish(info, 'B', { initialState: { day: 'Monday', plan: { retry: true } } });
+  const pending = await page(decision.uid);
+  for (const field of ['Decision', 'Review draft', 'Raw JSON', '<textarea', 'Submit decision', 'Dismiss']) {
+    assert.ok(pending.includes(field), field);
+  }
+  assert.ok(!pending.includes('data-action="read"'));
+  assert.equal((await post(info, decision.uid, { action: 'dismiss' })).status, 200);
+  const dismissed = await page(decision.uid);
+  assert.ok(dismissed.includes('Dismissed'));
+  assert.ok(!dismissed.includes('data-action='));
 });

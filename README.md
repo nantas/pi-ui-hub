@@ -15,9 +15,15 @@ pi install git:github.com/nantas/pi-ui-hub@v0.1.0
 1. Start Pi or run `/reload`. Type `/ui` to see the daemon PID, the current session's counts and available inbox URLs.
 2. Ask Pi to “Use present_ui to compare the release options and let me choose a date.” The bundled [authoring skill](skills/pi-ui-hub/SKILL.md) explains how to build a card.
 3. Open the URL in the result or above the editor. For a second device, select a LAN address on the same network. The inbox groups decisions, briefs and resolved cards by session.
-4. Review the draft and add a note. **Commit** and **Dismiss** send a snapshot to Pi. **Mark read** clears a brief quietly. If the original session is offline, resume that same session to receive its queued messages.
+4. On a brief, **Mark as read** clears the item quietly. On a decision, review the draft and add an optional note. **Submit decision** and **Dismiss** send a snapshot to Pi. If the original session is offline, resume that same session to receive its queued messages.
 
 A repeated card ID updates the existing URL within its session. The tool result keeps the summary and link in session history, so an export stays readable after the card changes or the daemon stops.
+
+## Writing a briefing or decision
+
+Write the answer someone needs after time away. Open every card with a `.ui-lede` paragraph inside `.ui-prose`. State the conclusion or the precise decision and your recommendation. Explain what you investigated and the turning point in connected paragraphs. Put the takeaway first in `summary_markdown` too. The inbox shows up to two lines of plain text from it.
+
+Introduce a table, calculator or choice only after explaining the question it answers. Keep figures that change the reader's judgment in the text. Avoid nested cards and opening KPI tiles. Collect wave IDs, test results, dependency and file counts, commit SHAs and commands in a collapsed `<details class="ui-evidence">` at the end. See the [authoring example](skills/pi-ui-hub/SKILL.md) and [browser contract](docs/contract.md).
 
 ## Operation
 

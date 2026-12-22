@@ -1,5 +1,5 @@
 import type { Card } from '../protocol.ts';
-import { base } from './styles.ts';
+import { sandbox } from './styles.ts';
 
 export function literal(value: unknown) {
   return JSON.stringify(value).replaceAll('<', '\\u003c');
@@ -8,7 +8,7 @@ export function literal(value: unknown) {
 export function srcdoc(card: Card, nonce: string) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'">
-<style>${base}body { display: flow-root; padding: 4px }</style>
+<style>${sandbox}</style>
 <script>
 (() => {
   const uid = ${literal(card.uid)}, nonce = ${literal(nonce)};
@@ -20,7 +20,10 @@ export function srcdoc(card: Card, nonce: string) {
     commit(payload = state, note) { send('commit', { payload, note }) },
     resize(height) { send('resize', { height: height ?? Math.ceil(document.body.getBoundingClientRect().height) }) }
   };
-  addEventListener('DOMContentLoaded', () => new ResizeObserver(() => window.ui.resize()).observe(document.body));
+  addEventListener('DOMContentLoaded', () => {
+    window.ui.resize();
+    new ResizeObserver(() => window.ui.resize()).observe(document.body);
+  });
 })();
 </script></head><body>${card.html ?? ''}
 <script>${(card.script ?? '').replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
@@ -31,12 +34,28 @@ export function hostScript(card: Card, nonce: string) {
 const frame = document.querySelector('iframe');
 const uid = ${literal(card.uid)}, revision = ${literal(card.revision)}, nonce = ${literal(nonce)};
 const preview = document.getElementById('preview'), feedback = document.getElementById('feedback');
-const controls = document.getElementById('controls'), badge = document.querySelector('.ui-badge');
+const controls = document.getElementById('controls'), raw = document.getElementById('raw');
 let draft = JSON.parse(${literal(JSON.stringify(card.initialState ?? {}))});
 let busy = false;
 function update(value) {
-  preview.textContent = JSON.stringify(value, null, 2);
   draft = value;
+  if (!preview) return;
+  preview.replaceChildren();
+  let nested = false;
+  for (const [key, choice] of Object.entries(value)) {
+    const label = document.createElement('dt'), answer = document.createElement('dd');
+    label.textContent = key.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+    if (choice && typeof choice === 'object') {
+      nested = true;
+      const count = Object.keys(choice).length;
+      answer.textContent = count + (count === 1 ? ' item' : ' items') + ' (see JSON)';
+    } else {
+      answer.textContent = choice === null || choice === '' ? 'Not set' : String(choice);
+    }
+    preview.append(label, answer);
+  }
+  raw.hidden = !nested;
+  raw.querySelector('pre').textContent = nested ? JSON.stringify(value, null, 2) : '';
 }
 update(draft);
 async function submit(action, payload, note) {
@@ -50,15 +69,16 @@ async function submit(action, payload, note) {
     const read = action === 'read';
     const response = await fetch('/api/cards/' + uid + (read ? '/read' : '/commit'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, revision, committedState: payload, note: note ?? document.getElementById('note').value })
+      body: JSON.stringify(read ? { revision } : {
+        action, revision, committedState: payload, note: note ?? document.getElementById('note')?.value ?? ''
+      })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
-    feedback.textContent = result.message || 'Marked as read.';
-    badge.textContent = read ? 'read' : action === 'dismiss' ? 'dismissed' : 'committed';
-    badge.classList.remove('pending');
-    if (read) document.querySelector('[data-action=read]').hidden = true;
+    feedback.textContent = read ? 'Marked as read.' : (action === 'dismiss' ? 'Dismissed. ' : 'Submitted. ') + result.message;
+    if (read) controls.replaceChildren();
     else controls.hidden = true;
+    document.getElementById('back').hidden = false;
   } catch (error) {
     feedback.className = 'error';
     feedback.textContent = error.message + ' Check the card and try again.';
@@ -76,6 +96,7 @@ addEventListener('message', event => {
   if (event.source !== frame.contentWindow || event.origin !== 'null' || data?.uid !== uid || data.nonce !== nonce) return;
   if (data.type === 'resize' && Number.isFinite(data.height)) {
     frame.style.height = Math.max(48, Math.min(16000, data.height)) + 'px';
+    if (!frame.hasAttribute('data-sized')) requestAnimationFrame(() => frame.setAttribute('data-sized', ''));
     return;
   }
   if (!data.payload || typeof data.payload !== 'object' || Array.isArray(data.payload)) return;

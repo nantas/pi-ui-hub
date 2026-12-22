@@ -36,8 +36,8 @@ A publication body can look like this.
   "title": "Choose a release day",
   "kind": "decision",
   "summaryMarkdown": "Monday or Friday? Monday leaves time for follow-up.",
-  "html": "<button class=\"ui-btn\" id=\"friday\">Choose Friday</button>",
-  "script": "document.getElementById('friday').onclick = () => window.ui.setDraft({ day: 'Friday' })",
+  "html": "<article class=\"ui-prose\"><p class=\"ui-lede\">Release on Monday or Friday? I recommend Monday.</p><p>We checked the support schedule. A Friday release reaches users sooner, but Monday gives the team a full week to handle reports. Which day should we reserve?</p><label>Release day<select class=\"ui-control\" id=\"day\"><option>Monday</option><option>Friday</option></select></label></article>",
+  "script": "document.getElementById('day').onchange = e => window.ui.setDraft({ day: e.target.value })",
   "initialState": { "day": "Monday" },
   "action": "publish"
 }
@@ -53,11 +53,17 @@ These routes are accessible to anyone who can reach the listener. A LAN submissi
 | --- | --- |
 | `GET /` | Render the grouped inbox. |
 | `GET /api/public/events` | Stream `inbox.changed` with `{}` so browsers can refresh the inbox. No commit payloads are broadcast. |
-| `GET /cards/:uid` | Render session and card metadata, static Markdown source, the isolated view, draft preview and submission controls. |
+| `GET /cards/:uid` | Render the isolated view, collapsible provenance and Markdown snapshot, and actions for the card kind and status. |
 | `POST /api/cards/:uid/read` | Mark a brief `read` without waking Pi. Decisions require commit or dismissal. |
 | `POST /api/cards/:uid/commit` | Accept `{ action: "commit" | "dismiss", committedState: object, note: string }`. Return `commitId`, `commitSeq`, `deliveryStatus: "pending_delivery"` and a queue confirmation. |
 
 The host includes `revision` on both POSTs. A stale revision or duplicate final submission returns 409. `action` defaults to `commit`, `committedState` to `{}` and `note` to an empty string. The server gets the owner from the stored card. Read briefs can still receive an explicit submission.
+
+## Reading and decision UX
+
+Start both kinds with a `.ui-lede` paragraph in `.ui-prose`. State the result or the exact question and recommendation. Explain the investigation, turning point and consequence in connected prose. Frame the question before any table, calculator or choice. Include figures only when they inform judgment. Avoid nested cards and opening telemetry tiles. Collect test counts, wave IDs, file and dependency counts, commit SHAs and commands in a final collapsed `<details class="ui-evidence">`. These conventions guide authors. The server accepts existing fragments.
+
+The inbox derives a two-line text excerpt from `summaryMarkdown`, removing common Markdown markers and link destinations before HTML escaping. The detail page preserves the original as text alongside the full path and identifiers. An unread brief offers **Mark as read**. A read brief links back to the inbox. A pending decision shows draft fields, expandable JSON for nested values, a note and **Submit decision** or **Dismiss**. Resolved decisions show their status. The browser's choice of controls leaves the HTTP routes and explicit sandbox submissions unchanged.
 
 ## Sandbox contract
 

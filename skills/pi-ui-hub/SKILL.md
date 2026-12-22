@@ -5,12 +5,36 @@ description: Use present_ui for a LAN briefing, an interactive comparison or cal
 
 # Author a Pi UI Hub card
 
-Use plain conversation for a quick question or a short update. Choose `brief` for information people can read without replying. Choose `decision` when a selection, trade-off or editable plan should return to this session.
+Use conversation for a quick question or short update. Choose `brief` for a reader catching up without replying. Choose `decision` when a trade-off, editable plan or batch of choices should return to this session.
 
-Call `present_ui` with a stable `card_id`, descriptive `title`, `kind`, non-empty `summary_markdown` and an `html` fragment. Include the question, options, recommendation and consequences in the summary so it stands alone in exported history. Keep sensitive information out of LAN-visible content. Reuse the ID to revise the same card. Use `action: "close"` with its ID, title, kind and summary to retire it without HTML.
+## Write the answer first
 
-Use the host's light/dark palette (`--ui-bg`, `--ui-surface`, `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-accent`, `--ui-ok`, `--ui-warn`, `--ui-danger`) and typography (`--ui-font`, `--ui-mono`). Arrange content with `.ui-stack` and `.ui-grid`. Style content with `.ui-card`, `.ui-kpi`, `.ui-table`, `.ui-badge` and `.ui-callout`. Label inputs and use `.ui-control` and `.ui-btn` for touch-friendly controls.
+Every card must open with concise, connected prose. Write it in the reader's language, as if replacing the best answer in a long Pi conversation. The host supplies the title.
 
-Keep all assets and calculations local. Put JavaScript in `script` and JSON defaults in `initial_state`. Read `window.ui.state`. Call `window.ui.setDraft({ day: "Friday" })` on a change so the host can preview and submit the draft. Call `window.ui.commit(window.ui.state, "Friday works")` only on an explicit user action. The host also supplies a note field and submit buttons. Height adjusts automatically, or call `window.ui.resize()`.
+1. Open an `<article class="ui-prose">` with a `<p class="ui-lede">`. State what you investigated or built and the conclusion that matters on return. For a decision, ask the exact question and recommend an answer.
+2. Explain the turning point in one or two paragraphs. What changed your mind, what does it mean for the reader, and what consequence would a different choice have?
+3. Introduce a table, calculator or option selector only after a sentence explains the question it answers. Use figures with units only where they change the judgment. Never nest cards.
+4. Never open with orchestration metrics or KPI tiles. Put wave IDs, test counts, dependency and file counts, commit SHAs and verification commands in a collapsed `<details class="ui-evidence">` at the bottom. Omit it when there is no evidence to show.
 
-Share the returned URL and continue independent work. A published decision is still pending. Wait for the owning session's `pi-ui-hub/commit` follow-up before acting on the choice. Check `action`, `committedState` and `note`. A dismissal conveys no approval.
+For example, a briefing about a missed reply might read like this.
+
+```html
+<article class="ui-prose" lang="zh-CN">
+  <p class="ui-lede">我们查清了上次回复消失的原因。现在即使 Pi 已经退出，你也可以先提交选择，回到原会话后再接着处理。</p>
+  <p>当时手机收到了确认，但会话已经离线。我们把保存决定放在通知会话之前，这样重新打开会话时，还能取回未确认的回复。</p>
+  <details class="ui-evidence">
+    <summary>如何复查离线提交</summary>
+    <code>node --test tests/daemon.test.ts</code>
+  </details>
+</article>
+```
+
+## Publish and collect a decision
+
+Call `present_ui` with a stable `card_id`, descriptive `title`, `kind`, non-empty `summary_markdown` and an `html` fragment. Lead the summary with the takeaway for the two-line inbox excerpt. Include the reasoning and, for a decision, the options, recommendation and consequences so the exported summary stands alone. Keep sensitive information out of LAN-visible content. Reuse the ID to revise the same card. Use `action: "close"` with its ID, title, kind and summary to retire it without HTML.
+
+Use a `fieldset.ui-options` with a `legend` and native inputs inside `label.ui-choice` rows. Show useful figures inline with `.ui-stat-row`. Wrap a wide `.ui-table` in a `.ui-wide` div. The host provides light and dark colors (`--ui-bg`, `--ui-surface`, `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-accent`, `--ui-ok`, `--ui-warn`, `--ui-danger`) and fonts (`--ui-font`, `--ui-mono`). Existing `.ui-stack`, `.ui-grid`, `.ui-card`, `.ui-kpi`, `.ui-badge`, `.ui-callout`, `.ui-control` and `.ui-btn` styles remain available.
+
+Keep assets and calculations local. Put JavaScript in `script` and JSON defaults in `initial_state`. Read `window.ui.state`. On a change, call `window.ui.setDraft({ day: "Friday" })` with readable labels and values. The decision footer previews the draft, collects an optional note and provides submit and dismiss buttons. Use `window.ui.commit(window.ui.state, "Friday works")` only for an explicit final action. Briefs should only need the host's read action. Height adjusts automatically, or call `window.ui.resize()`.
+
+Share the returned URL and continue independent work. Wait for the owning session's `pi-ui-hub/commit` follow-up before acting on a choice. Check `action`, `committedState` and `note`. A dismissal conveys no approval.

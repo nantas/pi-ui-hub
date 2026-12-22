@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T07:25:27.953Z",
+  "title": "Pi UI Hub design system",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.058 -101.7)",
+          "oklch(25% 0.096 -101.7)",
+          "oklch(37% 0.135 -101.7)",
+          "oklch(49% 0.135 -101.7)",
+          "oklch(61% 0.135 -101.7)",
+          "oklch(73% 0.104 -101.7)",
+          "oklch(85% 0.058 -101.7)",
+          "oklch(95% 0.019 -101.7)"
+        ]
+      },
+      "on-primary": {
+        "role": "primary",
+        "displayName": "on primary",
+        "tonalRamp": [
+          "oklch(15% 0.002 -95.5)",
+          "oklch(25% 0.004 -95.5)",
+          "oklch(37% 0.006 -95.5)",
+          "oklch(49% 0.006 -95.5)",
+          "oklch(61% 0.006 -95.5)",
+          "oklch(73% 0.004 -95.5)",
+          "oklch(85% 0.002 -95.5)",
+          "oklch(95% 0.001 -95.5)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "paper",
+        "tonalRamp": [
+          "oklch(15% 0.001 -95.5)",
+          "oklch(25% 0.002 -95.5)",
+          "oklch(37% 0.003 -95.5)",
+          "oklch(49% 0.003 -95.5)",
+          "oklch(61% 0.003 -95.5)",
+          "oklch(73% 0.002 -95.5)",
+          "oklch(85% 0.001 -95.5)",
+          "oklch(95% 0.000 -95.5)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "surface",
+        "tonalRamp": [
+          "oklch(15% 0.003 -106.1)",
+          "oklch(25% 0.006 -106.1)",
+          "oklch(37% 0.008 -106.1)",
+          "oklch(49% 0.008 -106.1)",
+          "oklch(61% 0.008 -106.1)",
+          "oklch(73% 0.006 -106.1)",
+          "oklch(85% 0.003 -106.1)",
+          "oklch(95% 0.001 -106.1)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "ink",
+        "tonalRamp": [
+          "oklch(15% 0.016 -106.2)",
+          "oklch(25% 0.027 -106.2)",
+          "oklch(37% 0.037 -106.2)",
+          "oklch(49% 0.037 -106.2)",
+          "oklch(61% 0.037 -106.2)",
+          "oklch(73% 0.029 -106.2)",
+          "oklch(85% 0.016 -106.2)",
+          "oklch(95% 0.005 -106.2)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "muted",
+        "tonalRamp": [
+          "oklch(15% 0.016 -107.1)",
+          "oklch(25% 0.026 -107.1)",
+          "oklch(37% 0.036 -107.1)",
+          "oklch(49% 0.036 -107.1)",
+          "oklch(61% 0.036 -107.1)",
+          "oklch(73% 0.028 -107.1)",
+          "oklch(85% 0.016 -107.1)",
+          "oklch(95% 0.005 -107.1)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "rule",
+        "tonalRamp": [
+          "oklch(15% 0.009 -102.5)",
+          "oklch(25% 0.015 -102.5)",
+          "oklch(37% 0.021 -102.5)",
+          "oklch(49% 0.021 -102.5)",
+          "oklch(61% 0.021 -102.5)",
+          "oklch(73% 0.016 -102.5)",
+          "oklch(85% 0.009 -102.5)",
+          "oklch(95% 0.003 -102.5)"
+        ]
+      },
+      "pending": {
+        "role": "neutral",
+        "displayName": "pending",
+        "tonalRamp": [
+          "oklch(15% 0.046 54.4)",
+          "oklch(25% 0.076 54.4)",
+          "oklch(37% 0.106 54.4)",
+          "oklch(49% 0.106 54.4)",
+          "oklch(61% 0.106 54.4)",
+          "oklch(73% 0.082 54.4)",
+          "oklch(85% 0.046 54.4)",
+          "oklch(95% 0.015 54.4)"
+        ]
+      },
+      "success": {
+        "role": "neutral",
+        "displayName": "success",
+        "tonalRamp": [
+          "oklch(15% 0.036 161.4)",
+          "oklch(25% 0.059 161.4)",
+          "oklch(37% 0.083 161.4)",
+          "oklch(49% 0.083 161.4)",
+          "oklch(61% 0.083 161.4)",
+          "oklch(73% 0.064 161.4)",
+          "oklch(85% 0.036 161.4)",
+          "oklch(95% 0.012 161.4)"
+        ]
+      },
+      "error": {
+        "role": "neutral",
+        "displayName": "error",
+        "tonalRamp": [
+          "oklch(15% 0.064 19.7)",
+          "oklch(25% 0.107 19.7)",
+          "oklch(37% 0.150 19.7)",
+          "oklch(49% 0.150 19.7)",
+          "oklch(61% 0.150 19.7)",
+          "oklch(73% 0.116 19.7)",
+          "oklch(85% 0.064 19.7)",
+          "oklch(95% 0.021 19.7)"
+        ]
+      },
+      "dark-primary": {
+        "role": "primary",
+        "displayName": "dark primary",
+        "tonalRamp": [
+          "oklch(15% 0.037 -101.3)",
+          "oklch(25% 0.062 -101.3)",
+          "oklch(37% 0.087 -101.3)",
+          "oklch(49% 0.087 -101.3)",
+          "oklch(61% 0.087 -101.3)",
+          "oklch(73% 0.067 -101.3)",
+          "oklch(85% 0.037 -101.3)",
+          "oklch(95% 0.012 -101.3)"
+        ]
+      },
+      "dark-on-primary": {
+        "role": "primary",
+        "displayName": "dark on primary",
+        "tonalRamp": [
+          "oklch(15% 0.019 -105.3)",
+          "oklch(25% 0.031 -105.3)",
+          "oklch(37% 0.044 -105.3)",
+          "oklch(49% 0.044 -105.3)",
+          "oklch(61% 0.044 -105.3)",
+          "oklch(73% 0.034 -105.3)",
+          "oklch(85% 0.019 -105.3)",
+          "oklch(95% 0.006 -105.3)"
+        ]
+      },
+      "dark-paper": {
+        "role": "neutral",
+        "displayName": "dark paper",
+        "tonalRamp": [
+          "oklch(15% 0.009 -105.1)",
+          "oklch(25% 0.015 -105.1)",
+          "oklch(37% 0.021 -105.1)",
+          "oklch(49% 0.021 -105.1)",
+          "oklch(61% 0.021 -105.1)",
+          "oklch(73% 0.016 -105.1)",
+          "oklch(85% 0.009 -105.1)",
+          "oklch(95% 0.003 -105.1)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "dark surface",
+        "tonalRamp": [
+          "oklch(15% 0.014 -105.7)",
+          "oklch(25% 0.023 -105.7)",
+          "oklch(37% 0.032 -105.7)",
+          "oklch(49% 0.032 -105.7)",
+          "oklch(61% 0.032 -105.7)",
+          "oklch(73% 0.025 -105.7)",
+          "oklch(85% 0.014 -105.7)",
+          "oklch(95% 0.005 -105.7)"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "dark ink",
+        "tonalRamp": [
+          "oklch(15% 0.007 -102.8)",
+          "oklch(25% 0.011 -102.8)",
+          "oklch(37% 0.015 -102.8)",
+          "oklch(49% 0.015 -102.8)",
+          "oklch(61% 0.015 -102.8)",
+          "oklch(73% 0.012 -102.8)",
+          "oklch(85% 0.007 -102.8)",
+          "oklch(95% 0.002 -102.8)"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "dark muted",
+        "tonalRamp": [
+          "oklch(15% 0.014 -105.7)",
+          "oklch(25% 0.023 -105.7)",
+          "oklch(37% 0.032 -105.7)",
+          "oklch(49% 0.032 -105.7)",
+          "oklch(61% 0.032 -105.7)",
+          "oklch(73% 0.024 -105.7)",
+          "oklch(85% 0.014 -105.7)",
+          "oklch(95% 0.005 -105.7)"
+        ]
+      },
+      "dark-rule": {
+        "role": "neutral",
+        "displayName": "dark rule",
+        "tonalRamp": [
+          "oklch(15% 0.016 -104.3)",
+          "oklch(25% 0.027 -104.3)",
+          "oklch(37% 0.038 -104.3)",
+          "oklch(49% 0.038 -104.3)",
+          "oklch(61% 0.038 -104.3)",
+          "oklch(73% 0.030 -104.3)",
+          "oklch(85% 0.016 -104.3)",
+          "oklch(95% 0.005 -104.3)"
+        ]
+      },
+      "dark-pending": {
+        "role": "neutral",
+        "displayName": "dark pending",
+        "tonalRamp": [
+          "oklch(15% 0.039 65.5)",
+          "oklch(25% 0.065 65.5)",
+          "oklch(37% 0.091 65.5)",
+          "oklch(49% 0.091 65.5)",
+          "oklch(61% 0.091 65.5)",
+          "oklch(73% 0.070 65.5)",
+          "oklch(85% 0.039 65.5)",
+          "oklch(95% 0.013 65.5)"
+        ]
+      },
+      "dark-success": {
+        "role": "neutral",
+        "displayName": "dark success",
+        "tonalRamp": [
+          "oklch(15% 0.039 164.6)",
+          "oklch(25% 0.065 164.6)",
+          "oklch(37% 0.091 164.6)",
+          "oklch(49% 0.091 164.6)",
+          "oklch(61% 0.091 164.6)",
+          "oklch(73% 0.070 164.6)",
+          "oklch(85% 0.039 164.6)",
+          "oklch(95% 0.013 164.6)"
+        ]
+      },
+      "dark-error": {
+        "role": "neutral",
+        "displayName": "dark error",
+        "tonalRamp": [
+          "oklch(15% 0.041 13.8)",
+          "oklch(25% 0.069 13.8)",
+          "oklch(37% 0.097 13.8)",
+          "oklch(49% 0.097 13.8)",
+          "oklch(61% 0.097 13.8)",
+          "oklch(73% 0.075 13.8)",
+          "oklch(85% 0.041 13.8)",
+          "oklch(95% 0.014 13.8)"
+        ]
+      }
+    },
+    "motion": [
+      {
+        "name": "frame-resize",
+        "value": "160ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "Resize authored content when motion is enabled."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "type",
+        "value": "36rem"
+      },
+      {
+        "name": "layout",
+        "value": "46rem"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Submit decision",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "html": "<button class=\"ds-example\">Submit decision</button>",
+      "css": ".ds-example{font:600 1rem/1.45 system-ui;padding:.62rem 1rem;border-radius:.375rem;cursor:pointer;background:var(--ui-accent,#2155a1);color:var(--ui-on-accent,#f9fbff);border:1px solid transparent}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    },
+    {
+      "name": "Mark as read",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "html": "<button class=\"ds-example\">Mark as read</button>",
+      "css": ".ds-example{font:600 1rem/1.45 system-ui;padding:.62rem 1rem;border-radius:.375rem;cursor:pointer;background:transparent;color:var(--ui-accent,#2155a1);border:1px solid var(--ui-border,#c9d2df)}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    },
+    {
+      "name": "Note",
+      "kind": "input",
+      "refersTo": "field",
+      "html": "<textarea class=\"ds-example\" aria-label=\"Note\"></textarea>",
+      "css": ".ds-example{font:1rem system-ui;border:1px solid var(--ui-muted,#546477);border-radius:.375rem;background:var(--ui-bg,#f9fafc);color:var(--ui-text,#182637);padding:.62rem 1rem}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    },
+    {
+      "name": "Inbox link",
+      "kind": "nav",
+      "html": "<a href=\"/\" class=\"ds-example\">Inbox</a>",
+      "css": ".ds-example{font:600 .9375rem system-ui;color:var(--ui-accent,#2155a1);text-underline-offset:.18em}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    },
+    {
+      "name": "Brief",
+      "kind": "chip",
+      "html": "<span class=\"ds-example\">Brief</span>",
+      "css": ".ds-example{font:600 .8125rem system-ui;color:var(--ui-accent,#2155a1);background:var(--ui-surface,#eef2f7);border-radius:.25rem;padding:.13rem .5rem}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    },
+    {
+      "name": "Evidence",
+      "kind": "custom",
+      "html": "<details><summary class=\"ds-example\">Verification</summary>npm test</details>",
+      "css": ".ds-example{font:500 .9375rem system-ui;padding:.7rem 0;color:var(--ui-muted,#546477);cursor:pointer}.ds-example:focus-visible{outline:2px solid var(--ui-accent,#2155a1);outline-offset:3px}.ds-example:hover{filter:brightness(.94)}.ds-example:active{opacity:.8}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The technical journal",
+    "overview": "The technical journal is the model. A returning reader can skim headlines and recover the argument in a single column. A quiet running head and thin rules hold the page together across the boundary between the host and authored HTML.\n\nRead mode governs briefings and decision framing. Operate mode governs inbox triage and the decision controls. Preserve the reader's place when evidence opens or a draft changes.",
+    "keyCharacteristics": [
+      "Bilingual serif headlines and sans-serif prose",
+      "One continuous reading surface",
+      "Inline evidence and visible choices"
+    ],
+    "dos": [
+      "Do lead with the conclusion and explain the turning point.",
+      "Do introduce a comparison through the question it answers."
+    ],
+    "donts": [
+      "Don't use an opening grid of status metrics or nested cards.",
+      "Don't put session IDs, command output or JSON ahead of the argument."
+    ]
+  }
+}
