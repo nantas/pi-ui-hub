@@ -105,10 +105,19 @@ export function openStore(home: string) {
   const versions = new Map<string, Map<string, ReceiptRow>>();
   let sorted: Card[] | undefined;
 
+  // Only the projection can lag a durable receipt. Keep its fields visible to every
+  // reader until the next successful write, ACK retry or restart repairs the file.
+  const deferred = new Map<string, Pick<Card, 'status' | 'deliveryStatus' | 'updatedAt' | 'archived'>>();
+  function readCard(uid: string) {
+    return { ...records.read(uid), ...deferred.get(uid) };
+  }
+
   function save(card: Card) {
     if (eligible(card) && !card.restored && tasks.get(card.sessionId)?.status === 'done') card.archived = true;
     sorted = undefined;
-    return records.write(card.uid, card);
+    records.write(card.uid, card);
+    deferred.delete(card.uid);
+    return card;
   }
 
   // The receipt is authoritative if the daemon stopped between the two renames.
@@ -119,9 +128,14 @@ export function openStore(home: string) {
     const card = cards.get(snapshot.uid);
     if (card?.revision !== snapshot.revision) return;
     const status = card.status === 'closed' ? 'closed' : snapshot.action === 'dismiss' ? 'dismissed' : 'committed';
-    if (card.status !== status || card.deliveryStatus !== snapshot.deliveryStatus) {
-      save({ ...records.read(card.uid), status, deliveryStatus: snapshot.deliveryStatus,
-        updatedAt: card.status === status ? card.updatedAt : snapshot.committedAt });
+    if (card.status !== status || card.deliveryStatus !== snapshot.deliveryStatus || deferred.has(card.uid)) {
+      const updatedAt = card.status === status ? card.updatedAt : snapshot.committedAt;
+      const next = { ...readCard(card.uid), status, deliveryStatus: snapshot.deliveryStatus, updatedAt } satisfies Card;
+      try { save(next); }
+      catch {
+        cards.set(card.uid, cardRow(next));
+        deferred.set(card.uid, { status, deliveryStatus: next.deliveryStatus, updatedAt, archived: next.archived });
+      }
     }
   }
   for (const snapshot of snapshots) {
@@ -131,7 +145,7 @@ export function openStore(home: string) {
   function finish(sessionId?: string) {
     for (const card of cards.values()) {
       if ((!sessionId || card.sessionId === sessionId) && !card.archived && !card.restored && eligible(card)
-          && tasks.get(card.sessionId)?.status === 'done') save(records.read(card.uid));
+          && tasks.get(card.sessionId)?.status === 'done') save(readCard(card.uid));
     }
   }
   finish();
@@ -161,11 +175,11 @@ export function openStore(home: string) {
     const { sessionId, sessionName, cwd, cardId, title, kind, summaryMarkdown, html, script, initialState, action } = input;
     const existing = [...cards.values()].find(c => c.sessionId === sessionId && c.cardId === cardId);
     const updatedAt = new Date().toISOString();
-    if (action === 'close') return existing && save({ ...records.read(existing.uid), status: 'closed', updatedAt });
+    if (action === 'close') return existing && save({ ...readCard(existing.uid), status: 'closed', updatedAt });
     // For a legacy receipt this is the last chance to retain its matching publication.
     const previous = existing && versions.get(existing.uid)?.get(existing.revision);
     if (existing && previous && !previous.hasPublication) {
-      const snapshot = { ...receipts.read(previous.commitId), publication: records.read(existing.uid) };
+      const snapshot = { ...receipts.read(previous.commitId), publication: readCard(existing.uid) };
       receipts.write(previous.commitId, snapshot);
       if (pending.has(previous.commitId)) pending.set(previous.commitId, snapshot);
       previous.hasPublication = true;
@@ -177,15 +191,17 @@ export function openStore(home: string) {
 
   function markRead(card: Card): Card | undefined {
     if (card.status !== 'unread') return undefined;
-    return save({ ...records.read(card.uid), status: 'read', updatedAt: new Date().toISOString() });
+    return save({ ...readCard(card.uid), status: 'read', updatedAt: new Date().toISOString() });
   }
 
   function commit(card: Card, action: Commit['action'], committedState: State, note: string) {
-    if (card.archived || !['pending', 'unread', 'read'].includes(card.status)) throw new Conflict('Card already resolved');
+    const current = cards.get(card.uid);
+    if (current?.revision !== card.revision || current.archived || versions.get(card.uid)?.has(card.revision) ||
+        !['pending', 'unread', 'read'].includes(current.status)) throw new Conflict('Card already resolved');
     const { uid, cardId, sessionId, title, kind, revision } = card;
     const snapshot: Receipt = { uid, cardId, sessionId, title, kind, revision, action, committedState, note,
       commitId: randomUUID(), commitSeq: ++seq, committedAt: new Date().toISOString(), deliveryStatus: 'pending_delivery',
-      publication: records.read(uid) };
+      publication: readCard(uid) };
     receipts.write(snapshot.commitId, snapshot);
     pending.set(snapshot.commitId, snapshot);
     resolve(receiptRow(snapshot));
@@ -194,7 +210,11 @@ export function openStore(home: string) {
 
   function ack(commitId: string) {
     const snapshot = pending.get(commitId);
-    if (!snapshot) return;
+    if (!snapshot) {
+      const delivered = receipts.rows.get(commitId);
+      if (delivered && deferred.has(delivered.uid)) resolve(delivered);
+      return;
+    }
     const delivered = receipts.write(commitId, { ...snapshot, deliveryStatus: 'delivered' });
     pending.delete(commitId);
     resolve(receiptRow(delivered));
@@ -203,7 +223,7 @@ export function openStore(home: string) {
 
   function archive(card: Card, archived: boolean) {
     if (!eligible(card)) throw new Conflict('Resolve the card and wait for delivery first');
-    return save({ ...records.read(card.uid), archived, restored: !archived });
+    return save({ ...readCard(card.uid), archived, restored: !archived });
   }
 
   function archiveSession(current: Task, archived: boolean) {
@@ -230,7 +250,7 @@ export function openStore(home: string) {
       title: receipt.title, kind: receipt.kind, cwd: receipt.publication?.cwd ?? '', summaryMarkdown: receipt.publication?.summaryMarkdown ?? '',
       status: receipt.action === 'commit' ? 'committed' as const : 'dismissed' as const,
       updatedAt: receipt.committedAt, deliveryStatus: receipt.deliveryStatus,
-    } : records.read(uid);
+    } : readCard(uid);
     const entries = [...history?.values() ?? []].reverse().map(({ revision, title, action, committedAt, deliveryStatus }) =>
       ({ revision, title, action, committedAt, deliveryStatus }));
     return { card, task, historical, answer: receipt && payload(receipt), versions: entries };

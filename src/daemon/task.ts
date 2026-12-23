@@ -63,6 +63,6 @@ export function reviseTask(sessionId: string, input: State, current?: Task): Tas
     background: text('background'), plan, activity: text('activity'),
     constraints: constraints.map(value => required(value, 'constraint')),
     needYou: status === 'done' ? '' : needYou, status, revision: randomUUID(), updatedAt: new Date().toISOString(),
-    archived: status === 'done',
+    archived: status === 'done' || !!base?.archived,
   };
 }

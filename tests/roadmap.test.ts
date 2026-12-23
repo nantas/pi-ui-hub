@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { join } from 'node:path';
 import fs, { rmSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { normalizeRemote } from '../src/remote.ts';
-import { call } from '../src/client.ts';
+import { call, events } from '../src/client.ts';
 import { startServer } from '../src/daemon/server.ts';
 import { atomicWrite, openStore, readJson } from '../src/daemon/store.ts';
 import type { Card, Task } from '../src/protocol.ts';
@@ -13,6 +13,72 @@ import { isolate, post, publish } from './helpers.ts';
 const path = '/api/sessions/A/task';
 const initial = { action: 'set', cwd: '/demo', goal: 'Ship', background: 'Release', constraints: ['No downtime'],
   plan: [{ id: 'build', title: 'Build', status: 'working' }, { id: 'deploy', title: 'Deploy', status: 'pending' }] };
+
+// Fail only the canonical rename, even when tests run as a privileged user.
+function failWrites(t: TestContext, dir: string) {
+  const rename = fs.renameSync;
+  const spy = t.mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (String(to).startsWith(dir + '/')) throw Object.assign(new Error('Read-only directory'), { code: 'EACCES' });
+    rename(from, to);
+  });
+  syncBuiltinESMExports();
+  return () => { spy.mock.restore(); syncBuiltinESMExports(); };
+}
+
+test('a durable answer is accepted and delivered exactly once per live submission even if the card write fails', { timeout: 15000 }, async t => {
+  const home = isolate(t);
+  const { info, stop } = await startServer();
+  const { uid } = await publish(info, 'A');
+  const stream = events(info, 'A', t.signal);
+  await stream.next();
+  try {
+    const allowReceipts = failWrites(t, join(home, 'commits'));
+    try { assert.equal((await post(info, uid, { note: 'Failed' })).status, 500); }
+    finally { allowReceipts(); }
+    const allowCards = failWrites(t, join(home, 'cards'));
+    try {
+      const response = await post(info, uid, { note: 'Accepted' });
+      assert.equal(response.status, 200);
+      assert.equal((await stream.next()).value!.data.pendingDecisions, 0);
+      assert.equal((await stream.next()).value!.data.note, 'Accepted');
+      assert.equal((await post(info, uid, { note: 'Duplicate' })).status, 409);
+      assert.equal((await (await fetch(`${info.localUrl}/cards/${uid}`)).text()).includes('Accepted'), true);
+    } finally { allowCards(); }
+  } finally { await stream.return(undefined); await stop(); }
+  const restarted = openStore(home);
+  assert.equal(restarted.list()[0].status, 'committed');
+  assert.deepEqual([...restarted.pending.values()].map(r => r.note), ['Accepted']);
+  assert.equal(restarted.detail(uid)?.answer?.note, 'Accepted');
+});
+
+test('durable ACK immediately updates list and detail, retry repairs disk without replay', { timeout: 15000 }, t => {
+  const home = isolate(t);
+  const store = openStore(home);
+  store.task('A', initial);
+  const card = store.publish({ sessionId: 'A', cwd: '/demo', cardId: 'x', title: 'Ask', kind: 'decision', summaryMarkdown: 'Ask', html: 'Ask' })!;
+  const receipt = store.commit(card, 'commit', {}, 'Yes');
+  store.task('A', { action: 'complete' });
+  assert.equal(store.list()[0].deliveryStatus, 'pending_delivery');
+  const allowCards = failWrites(t, join(home, 'cards'));
+  try {
+    store.ack(receipt.commitId);
+    assert.equal(store.pending.size, 0);
+    assert.equal(store.list()[0].deliveryStatus, 'delivered');
+    assert.equal(store.detail(card.uid)?.card.archived, true);
+    assert.throws(() => store.commit(card, 'commit', {}, 'Again'), /resolved/);
+  } finally { allowCards(); }
+  store.ack(receipt.commitId);
+  assert.equal(readJson<Card>(join(home, 'cards', card.uid + '.json'))?.archived, true);
+  assert.equal(openStore(home).pending.size, 0);
+});
+
+test('ordinary progress preserves manual session archive across restart', { timeout: 15000 }, t => {
+  const home = isolate(t);
+  const store = openStore(home);
+  store.archiveSession(store.task('A', initial), true);
+  assert.equal(store.task('A', { action: 'update', activity: 'Built' }).archived, true);
+  assert.equal(openStore(home).tasks.get('A')?.archived, true);
+});
 
 test('task writes require auth, validate steps and guard concurrent revisions', { timeout: 15000 }, async t => {
   isolate(t);
