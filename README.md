@@ -9,7 +9,7 @@ Pi UI Hub gives Pi sessions on one machine a shared inbox for interactive briefs
 Use Node.js 24 or newer and a Node-hosted Pi installation.
 
 ```sh
-pi install git:github.com/nantas/pi-ui-hub@v0.2.0
+pi install git:github.com/nantas/pi-ui-hub@v0.3.0
 ```
 
 1. Start Pi or run `/reload`. Type `/ui` to see the daemon PID, the current session's counts and available inbox URLs.
@@ -43,7 +43,7 @@ One detached Node process serves each state directory and survives Pi shutdown. 
 | `PI_UI_HUB_PORT` | Pin a port without fallback. Use `0` for an OS-assigned port. |
 | `PI_UI_HUB_HOST` | Override the bind address. Use `127.0.0.1` for loopback or `0.0.0.0` for LAN access. |
 
-Existing clients reuse a healthy compatible daemon. When an upgraded extension detects an older daemon from the same state directory lacking required capabilities, it stops that verified PID with `SIGTERM` and restarts the daemon automatically. To change settings manually, close Pi sessions using that directory, verify the PID reported by `/ui` still belongs to the hub, then send that process SIGTERM (`kill -TERM <pid>` on Unix). The next session starts it again. Active sessions reconnect automatically. For removal, run `pi remove git:github.com/nantas/pi-ui-hub@v0.2.0` and stop the daemon separately.
+Existing clients reuse a healthy compatible daemon. When an upgraded extension detects an older daemon from the same state directory lacking required capabilities, it stops that verified PID with `SIGTERM` and restarts the daemon automatically. To change settings manually, close Pi sessions using that directory, verify the PID reported by `/ui` still belongs to the hub, then send that process SIGTERM (`kill -TERM <pid>` on Unix). The next session starts it again. Active sessions reconnect automatically. For removal, run `pi remove git:github.com/nantas/pi-ui-hub@v0.3.0` and stop the daemon separately.
 
 Roadmaps, cards and receipts remain on disk. Archiving changes visibility and keeps links valid. The first start indexes existing records. Later starts reuse the index and load large bodies on demand. Protect the state directory and its backups, including the local management key in `daemon.json`. See the [protocol and session contract](docs/contract.md) for recovery, isolation and delivery semantics.
 

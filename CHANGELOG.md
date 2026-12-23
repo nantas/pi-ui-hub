@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.3.0] - 2026-12-23
 
 - Add a session-scoped `ui_task` roadmap with silent progress updates, project navigation and distinct pending and unread counts.
 - Move resolved messages to paginated history and support delivery-aware archiving, restoration and decision snapshots. Existing records acquire rebuildable indexes on first use.
