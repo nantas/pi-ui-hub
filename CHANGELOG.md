@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Add a session-scoped `ui_task` roadmap with silent progress updates, project navigation and distinct pending and unread counts.
+- Move resolved messages to paginated history and support delivery-aware archiving, restoration and decision snapshots. Existing records acquire rebuildable indexes on first use.
+- Align the reading column, tables and controls, fold navigation on phones and refresh the live plan without resetting drafts.
+- The LAN interface now shows session roadmaps and past answers, including notes. Restrict access to trusted readers.
+
 ## [0.2.0] - 2026-12-22
 
 - Replace the three-line plain-text widget with a live tree dock above the editor (`UiHubOverlay`) showing real-time Chinese pending totals, up to 6 indented rows (decisions before briefs, overflow folding, `Ctrl+O` expansion, and heading-click collapse), descriptive titles, and dedicated OSC-8 clickable action tags (`去决策 ↗` / `查看 ↗`) without exposing raw URLs.

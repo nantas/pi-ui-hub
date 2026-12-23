@@ -17,8 +17,8 @@ OWN-WORLD: Ink on a cool sheet, dark mode at dusk, blue annotations and ruled ru
 
 STORY: Skim the digest by project, open the relevant memo, follow the turning point. Reveal proof in place. Changing a choice updates a legible draft immediately. Native disclosure and quiet state changes keep the reading position stable.
 
-FIRST VIEWPORT: A narrow masthead above a grouped digest of headlines and two-line excerpts. Detail opens with an inbox link, project, role and date above a large title flowing directly into prose. The reading or submission action follows the text.
+FIRST VIEWPORT: Project navigation beside the digest of outstanding decisions and briefs, with expandable excerpts. A live roadmap accompanies the detail page. Detail opens with an inbox link, project, role and date above a large title flowing directly into prose. The reading or submission action follows the text.
 
-FORM: seed: none (pinned) “crisp technical-memo / editorial journal aesthetic” and “Editorial briefing digest” with “Pending Decisions, Unread Briefs, and Resolved”.
+FORM: seed: none (pinned) “crisp technical-memo / editorial journal aesthetic” and “Editorial briefing digest” with “Inbox, Active sessions, History, and Archive”.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

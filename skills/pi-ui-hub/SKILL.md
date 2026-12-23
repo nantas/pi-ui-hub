@@ -1,11 +1,39 @@
 ---
 name: pi-ui-hub
-description: Use present_ui for a LAN briefing, an interactive comparison or calculator, or a decision that can arrive later while work continues.
+description: Maintain a session roadmap with ui_task for multi-step work, resumption and handoffs. Use present_ui for LAN briefs, interactive comparisons and asynchronous decisions.
 ---
 
 # Author a Pi UI Hub card
 
 Use conversation for a quick question or short update. Choose `brief` for a reader catching up without replying. Choose `decision` when a trade-off, editable plan or batch of choices should return to this session.
+
+## Keep the roadmap current
+
+1. On resume or after compaction call `ui_task({ action: "get" })`. Check the current goal, constraints and next step against the work. A new session starts empty. Verify the handoff and create a fresh plan in that session.
+2. Use `set` for the goal and a short plan of outcomes the reader recognizes. Put the current action in `activity` and durable decisions in `constraints`. Keep paths, command logs and internal dispatch IDs out of step titles. Use only information suitable for everyone who can reach the listener.
+3. Call `update` when a step changes, a decision changes the plan, or a blocker appears. Use `steps` to change statuses by ID. Supply a new `plan` when the sequence changes. Use the last returned `revision` when reconciling edits. On conflict read the current plan again. Updates are silent.
+4. When progress depends on the reader, describe the exact request in `needYou`. Clear it with an empty string and update waiting steps when work resumes. Keep independent work moving. A request for more changes resolves a decision and leaves the goal open.
+5. Call `complete` once the goal is met. Record the final activity and reconcile step statuses. This archives eligible messages. Closing Pi leaves the roadmap in place.
+
+```js
+ui_task({
+  action: "set",
+  goal: "Verify the revised product models",
+  plan: [
+    { id: "repair", title: "Repair the shells", status: "working" },
+    { id: "review", title: "Review the revised samples", status: "pending" }
+  ],
+  constraints: ["Keep the original colors"]
+})
+ui_task({
+  action: "update",
+  steps: [{ id: "repair", status: "done" }, { id: "review", status: "need_you" }],
+  activity: "The two revised samples are ready",
+  needYou: "Check the underside and window detail"
+})
+```
+
+Use `present_ui` for the review itself. The host adds the current roadmap automatically. A brief should say what changed since the last update, why it matters and what comes next. A decision should name the request, the reason to decide now, the recommendation and the effect of each choice.
 
 ## Write the answer first
 
@@ -31,7 +59,7 @@ For example, a briefing about a missed reply might read like this.
 
 ## Publish and collect a decision
 
-Call `present_ui` with a stable `card_id`, a concise descriptive `title` (it appears directly as the one-line summary in the TUI pending dock, so state what the item is about rather than generic labels like "Update" or "Decision"), `kind`, non-empty `summary_markdown` and an `html` fragment. Lead the summary with the takeaway for the two-line inbox excerpt. Include the reasoning and, for a decision, the options, recommendation and consequences so the exported summary stands alone. Keep sensitive information out of LAN-visible content. Reuse the ID to revise the same card. Use `action: "close"` with its ID, title, kind and summary to retire it without HTML.
+Call `present_ui` with a stable `card_id`, a concise descriptive `title` (it appears directly as the one-line summary in the TUI pending dock, so state what the item is about rather than generic labels like "Update" or "Decision"), `kind`, non-empty `summary_markdown` and an `html` fragment. Lead the summary with the takeaway for the inbox excerpt. Include the reasoning and, for a decision, the options, recommendation and consequences so the exported summary stands alone. Keep sensitive information out of LAN-visible content. Reuse the ID to revise the same card. Use `action: "close"` with its ID, title, kind and summary to retire it without HTML.
 
 Use a `fieldset.ui-options` with a `legend` and native inputs inside `label.ui-choice` rows. For preset or filter toggle buttons, set `aria-pressed="true"` on the active `.ui-btn` and `aria-pressed="false"` on inactive `.ui-btn` buttons (show a distinct custom label when manual edits diverge from presets). Show useful figures inline with `.ui-stat-row`. Wrap a wide `.ui-table` in a `.ui-wide` div. The host provides light and dark colors (`--ui-bg`, `--ui-surface`, `--ui-text`, `--ui-muted`, `--ui-border`, `--ui-accent`, `--ui-ok`, `--ui-warn`, `--ui-danger`) and fonts (`--ui-font`, `--ui-mono`). Existing `.ui-stack`, `.ui-grid`, `.ui-card`, `.ui-kpi`, `.ui-badge`, `.ui-callout`, `.ui-control` and `.ui-btn` styles remain available.
 

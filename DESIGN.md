@@ -79,7 +79,7 @@ Read mode governs briefings and decision framing. Operate mode governs inbox tri
 
 ## Colors
 
-The same memo may be read on a phone in daylight or beside a dim terminal at night. Follow the device color scheme throughout the host and sandbox. Cool paper and blue-black ink reverse to a deep slate field and pale text. Reserve blue for links, selections, focus and actions. Use amber for pending decisions, green for confirmation and red for errors. Name the state in text.
+The same memo may be read on a phone in daylight or beside a dim terminal at night. Follow the device color scheme throughout the host and sandbox. Cool paper and blue-black ink reverse to a deep slate field and pale text. Reserve blue for links, selections, focus and actions. Use red for pending decisions and errors, blue for unread briefs and green for completed steps. Name the state in text.
 
 ## Typography
 
@@ -89,7 +89,7 @@ The opening paragraph is one step larger and heavier than the body. On narrow sc
 
 ## Layout
 
-Set the running head and digest within 48rem. Center the headline, prose and footer on a 42rem measure, about 37 full-width characters or 65 Latin character units at desktop size. Separate paragraphs by 1em and give section headings more space above than below. Let wide comparison tables use the outer margins and scroll locally. On phones, keep 1.25rem gutters, wrap timestamps and preserve the two-line excerpt.
+Use a two-column sheet up to 80rem wide. Reserve the left rail for project navigation or the live roadmap. Align the headline, prose, tables, controls and footer on the same edges. Wide comparisons scroll within the column. Below 52rem, fold the rail above the reading column. Wrap labels and timestamps, allow long excerpts to expand and keep the full source accessible.
 
 ## Elevation & Depth
 
@@ -101,7 +101,7 @@ Square page edges and precise rules define the reading column. Use slightly roun
 
 ## Components
 
-- **Digest.** Each row is one link. Set the headline alongside the status, then the excerpt and source. Underline the headline on focus or hover.
+- **Digest.** A headline opens the card. The source, summary disclosure and archive controls remain separate. Set the headline alongside the status, then the excerpt and source. Underline the headline on focus or hover.
 - **Navigation.** Keep the return link, project name, role and timestamp in one running head. Disclose full provenance and the static snapshot after the article.
 - **Evidence.** Use native disclosure with a descriptive label. Let changes in height move the footer in place. Honor reduced motion.
 - **Choices and fields.** Use labeled native controls with 44px minimum row height. A selected row gains a blue outline and a tint. Keep the checked indicator. Expose draft values as readable pairs and nested payloads as expandable JSON.

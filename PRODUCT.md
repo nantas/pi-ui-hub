@@ -12,7 +12,7 @@ A Pi user returning to engineering or game-design work after time away needs to 
 
 ## Operating context
 
-Several Pi sessions on one machine share an inbox. A person may read it on a laptop or phone over a trusted network. `present_ui` publishes or revises a card at a stable URL. Pi continues working. The Markdown summary remains in session history and can be read without a running interactive view.
+Several Pi sessions on one machine share an inbox. Each session can maintain a live roadmap without publishing a card. Project filters group sessions with the same Git origin. Completed work remains accessible in the archive. A person may read it on a laptop or phone over a trusted network. `present_ui` publishes or revises a card at a stable URL. Pi continues working. The Markdown summary remains in session history and can be read without a running interactive view.
 
 ## Product principles
 
