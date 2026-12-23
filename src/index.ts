@@ -5,10 +5,8 @@ import { Type } from 'typebox';
 import { call, events } from './client.ts';
 import { ensureDaemon } from './daemon/bootstrap.ts';
 import { formatStatusSummary, sanitizeTitle, UiHubOverlay } from './overlay.ts';
-import { cardUrls, isObject, validatePublication, type Commit, type Summary } from './protocol.ts';
-
+import { cardUrls, isObject, validatePublication, type Commit, type Summary, type Task } from './protocol.ts';
 import { normalizeRemote } from './remote.ts';
-import type { Task } from './protocol.ts';
 
 function origin(cwd: string) {
   try {
@@ -193,7 +191,7 @@ export default function uiHub(pi: ExtensionAPI) {
     name: 'ui_task', label: 'Session roadmap',
     description: 'Read or maintain the current Pi session roadmap. Get on resume, set a verified goal and plan in a new session. Update observed progress quietly. Complete only when the work is finished.',
     promptGuidelines: [
-      'For multi-step work use ui_task to keep the roadmap current. On handoff verify progress and set the new session plan explicitly.',
+      'For multi-step work, read ui_task on resume or after compaction. On handoff verify progress and set a new plan in this session. Update it at milestones and after decisions. Complete only when the goal is met.',
       'Use need_you only for an actual dependency. Use present_ui for a briefing or decision. A reply requesting more work leaves the task open.',
     ],
     parameters: taskParameters,
