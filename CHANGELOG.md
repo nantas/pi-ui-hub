@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2] - 2026-12-23
+
+- Add optional host-rendered `links` (`{ label, url, group?, note? }`, strictly `http://` or `https://`) to `present_ui`, rendered above the card iframe with automatic `card-links` daemon capability upgrade.
+- Allow safe external links inside card iframes to open new tabs via `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` while keeping the opaque origin and strict `default-src 'none'; connect-src 'none'` CSP intact.
+- Prioritize RFC1918 LAN IPv4 addresses ahead of virtual/TUN (`198.18.0.0/15`) and link-local (`169.254.0.0/16`) addresses in advertised `lanUrls`.
+- Document clickable-reference presentation guidelines in `skills/pi-ui-hub/SKILL.md`.
+
 ## [0.3.1] - 2026-12-23
 
 - Open pending and recently read cards from the TUI dock using the same LAN address as `present_ui`. Clickable tags and plain links fall back to loopback when the daemon advertises no LAN address.
