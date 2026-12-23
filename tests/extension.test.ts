@@ -171,8 +171,17 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
     assert.deepEqual(entry?.data, expected);
     assert.equal(widgets.at(-1), undefined);
 
-    const brief = await execute({ card_id: 'notes', kind: 'brief', title: '周报汇总' });
+    const brief = await execute({
+      card_id: 'notes', kind: 'brief', title: '周报汇总',
+      links: [{ label: 'PR #58', url: 'https://github.com/iaa-games/shelf-up/pull/58', group: 'GitHub', note: 'Merged' }],
+    });
     const briefUid = (brief.details as { uid: string }).uid;
+    const savedBrief = readJson<Card>(join(home, 'cards', `${briefUid}.json`))!;
+    assert.deepEqual(savedBrief.links, [{ label: 'PR #58', url: 'https://github.com/iaa-games/shelf-up/pull/58', group: 'GitHub', note: 'Merged' }]);
+    const briefHtml = await (await fetch(`${info.localUrl}/cards/${briefUid}`)).text();
+    assert.ok(briefHtml.includes('class="card-links"'));
+    assert.ok(briefHtml.includes('href="https://github.com/iaa-games/shelf-up/pull/58"'));
+    await assert.rejects(execute({ card_id: 'bad-link', links: [{ label: 'Bad', url: 'docs/spec.md' }] }), /http\(s\) URL/);
     const briefLines = widgets.at(-1)!;
     assert.match(stripTerminalSequences(briefLines[0]), /UI Hub \(1\) · 1 未读简报/);
     assert.match(stripTerminalSequences(briefLines[1]), /周报汇总.*查看/);
@@ -267,6 +276,28 @@ test('present_ui preserves open initial_state objects and decodes bridge JSON th
     for (const invalid of [[1, 2], 'not JSON', 42, true]) {
       await assert.rejects(execute(invalid), /initial_state/);
     }
+    const linksArgs = validateToolArguments(tool, {
+      type: 'toolCall', id: 'links-arr', name: 'present_ui',
+      arguments: {
+        card_id: 'links-card', kind: 'brief', title: 'Links card',
+        summary_markdown: 'Inspect links.', html: '<p>Links</p>',
+        links: [{ label: 'Workbench', url: 'http://10.23.5.101:51773/tests/colliders.html', group: 'Review', note: 'Live 3D' }],
+      },
+    });
+    const linksRes = await tool.execute('links-arr', linksArgs, undefined, undefined, ctx);
+    const linksUid = (linksRes.details as { uid: string }).uid;
+    assert.deepEqual(readJson<Card>(join(home, 'cards', `${linksUid}.json`))!.links, [
+      { label: 'Workbench', url: 'http://10.23.5.101:51773/tests/colliders.html', group: 'Review', note: 'Live 3D' },
+    ]);
+    const strLinksRes = await tool.execute('links-str', {
+      card_id: 'links-str-card', kind: 'brief', title: 'Stringified links',
+      summary_markdown: 'Inspect bridge JSON links.', html: '<p>Links</p>',
+      links: JSON.stringify([{ label: 'PR #58', url: 'https://github.com/iaa-games/shelf-up/pull/58' }]) as unknown as import('../src/protocol.ts').CardLink[],
+    }, undefined, undefined, ctx);
+    const strLinksUid = (strLinksRes.details as { uid: string }).uid;
+    assert.deepEqual(readJson<Card>(join(home, 'cards', `${strLinksUid}.json`))!.links, [
+      { label: 'PR #58', url: 'https://github.com/iaa-games/shelf-up/pull/58' },
+    ]);
   } finally {
     await extension.handlers.get('session_shutdown')![0]({ type: 'session_shutdown', reason: 'quit' }, ctx);
     await stop();

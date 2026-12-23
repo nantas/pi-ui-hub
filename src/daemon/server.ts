@@ -17,6 +17,16 @@ import { renderCard, renderInbox } from '../web/pages.ts';
 import { atomicWrite, openStore, payload, readJson, stateHome } from './store.ts';
 import { Conflict } from './task.ts';
 
+export function sortLanAddresses(addresses: string[]): string[] {
+  const rank = (ip: string) => {
+    if (/^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return 0;
+    if (/^198\.(18|19)\./.test(ip)) return 2;
+    if (/^169\.254\./.test(ip)) return 3;
+    return 1;
+  };
+  return [...new Set(addresses)].sort((a, b) => rank(a) - rank(b));
+}
+
 function json(res: ServerResponse, data: unknown, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
 }
@@ -246,9 +256,12 @@ export async function startServer() {
       servers.push(local);
       await listen(local, '127.0.0.1', port);
     }
-    const lanUrls = Object.values(networkInterfaces()).flat()
-      .filter(n => n && !n.internal && n.family === 'IPv4' && ['0.0.0.0', '::', n.address].includes(bindHost))
-      .map(n => `http://${n!.address}:${port}`);
+    const lanAddresses = sortLanAddresses(
+      Object.values(networkInterfaces()).flat()
+        .filter(n => n && !n.internal && n.family === 'IPv4' && ['0.0.0.0', '::', n.address].includes(bindHost))
+        .map(n => n!.address),
+    );
+    const lanUrls = lanAddresses.map(address => `http://${address}:${port}`);
     info = { version: 1, capabilities, pid: process.pid, bindHost, port, localUrl: `http://127.0.0.1:${port}`, lanUrls,
       localIPCKey, startedAt: new Date().toISOString() };
     atomicWrite(configPath, {

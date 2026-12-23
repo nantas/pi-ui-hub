@@ -1,4 +1,4 @@
-export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link', 'session-roadmaps'] as const;
+export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link', 'session-roadmaps', 'card-links'] as const;
 export type DaemonCapability = (typeof REQUIRED_CAPABILITIES)[number];
 
 export interface DaemonInfo {
@@ -47,11 +47,19 @@ export interface Task extends SessionMetadata {
   archived?: boolean;
 }
 
+export interface CardLink {
+  label: string;
+  url: string;
+  group?: string;
+  note?: string;
+}
+
 export interface Publication extends SessionMetadata {
   cardId: string;
   title: string;
   kind: 'brief' | 'decision';
   summaryMarkdown: string;
+  links?: CardLink[];
   html?: string;
   script?: string;
   initialState?: State;
@@ -104,6 +112,38 @@ export function isObject(value: unknown): value is State {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+export function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeCardLinks(value: unknown): CardLink[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error('links must be an array');
+  if (value.length > 50) throw new Error('links may contain at most 50 entries');
+  return value.map((entry, idx) => {
+    if (!isObject(entry)) throw new Error(`links[${idx}] must be an object`);
+    const label = typeof entry.label === 'string' ? entry.label.trim() : '';
+    if (!label) throw new Error(`links[${idx}].label is required`);
+    if (label.length > 200) throw new Error(`links[${idx}].label is too long`);
+    const rawUrl = typeof entry.url === 'string' ? entry.url.trim() : '';
+    if (!isHttpUrl(rawUrl)) throw new Error(`links[${idx}].url must be an absolute http(s) URL`);
+    if (entry.group !== undefined && typeof entry.group !== 'string') throw new Error(`links[${idx}].group must be a string`);
+    if (entry.note !== undefined && typeof entry.note !== 'string') throw new Error(`links[${idx}].note must be a string`);
+    const group = entry.group?.trim();
+    const note = entry.note?.trim();
+    const link: CardLink = { label, url: rawUrl };
+    if (group) link.group = group.slice(0, 80);
+    if (note) link.note = note.slice(0, 240);
+    return link;
+  });
+}
+
 export function validatePublication(p: Publication) {
   for (const key of ['sessionId', 'cardId', 'title', 'summaryMarkdown'] as const) {
     if (typeof p[key] !== 'string' || !p[key].trim()) throw new Error(`${key} is required`);
@@ -116,6 +156,7 @@ export function validatePublication(p: Publication) {
   if (p.action !== 'close' && (typeof p.html !== 'string' || !p.html.trim())) throw new Error('html is required to publish');
   if (p.script !== undefined && typeof p.script !== 'string') throw new Error('Invalid script');
   if (p.initialState !== undefined && !isObject(p.initialState)) throw new Error('Invalid initial_state');
+  if (p.links !== undefined) p.links = normalizeCardLinks(p.links);
 }
 
 function browserBaseUrl(info: DaemonInfo) {

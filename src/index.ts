@@ -5,7 +5,7 @@ import { Type } from 'typebox';
 import { call, events } from './client.ts';
 import { ensureDaemon } from './daemon/bootstrap.ts';
 import { formatStatusSummary, sanitizeTitle, UiHubOverlay } from './overlay.ts';
-import { cardUrls, isObject, validatePublication, type Commit, type Summary, type Task } from './protocol.ts';
+import { cardUrls, isObject, normalizeCardLinks, validatePublication, type CardLink, type Commit, type Summary, type Task } from './protocol.ts';
 import { normalizeRemote } from './remote.ts';
 
 function origin(cwd: string) {
@@ -46,6 +46,15 @@ const parameters = Type.Object({
   }),
   kind: Type.Enum(['brief', 'decision'] as const, { type: 'string' }),
   summary_markdown: Type.String({ minLength: 1, description: 'Self-contained static summary for the session history.' }),
+  links: Type.Optional(Type.Array(Type.Object({
+    label: Type.String({ minLength: 1, description: 'Short clickable link label.' }),
+    url: Type.String({ minLength: 1, description: 'Absolute http:// or https:// URL.' }),
+    group: Type.Optional(Type.String({ description: 'Optional free-form group label (e.g. Workbench, GitHub, Docs).' })),
+    note: Type.Optional(Type.String({ description: 'Optional short context for the link.' })),
+  }), {
+    maxItems: 50,
+    description: 'Optional host-rendered clickable links (rendered above the card iframe with no popup restrictions).',
+  })),
   html: Type.Optional(Type.String({ description: 'Required to publish. An HTML fragment inside an isolated iframe.' })),
   script: Type.Optional(Type.String()),
   initial_state: Type.Optional(Type.Unsafe<Record<string, unknown>>({
@@ -64,6 +73,15 @@ function decodeInitialState(value: unknown) {
   }
   if (!isObject(value)) throw new Error('initial_state must be a JSON object');
   return value;
+}
+
+function decodeLinks(value: unknown): CardLink[] | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); }
+    catch { throw new Error('links must contain valid JSON'); }
+  }
+  return normalizeCardLinks(value);
 }
 
 function format(commit: Commit) {
@@ -172,8 +190,9 @@ export default function uiHub(pi: ExtensionAPI) {
       const { card_id: cardId, title, kind, summary_markdown: summaryMarkdown, html, script,
         action = 'publish' } = params;
       const initialState = decodeInitialState(params.initial_state);
+      const links = decodeLinks(params.links);
       const input = { sessionId, sessionName: ctx.sessionManager.getSessionName(), cwd: ctx.cwd,
-        gitRemote: origin(ctx.cwd), cardId, title, kind, summaryMarkdown, html, script, initialState, action };
+        gitRemote: origin(ctx.cwd), cardId, title, kind, summaryMarkdown, links, html, script, initialState, action };
       validatePublication(input);
       if (!active) bind(undefined, ctx);
       const info = await ensureDaemon();

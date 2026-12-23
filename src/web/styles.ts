@@ -178,6 +178,14 @@ a:hover,.quiet:hover { text-decoration: underline; text-underline-offset: .22em 
 .steps .working span { color: var(--ui-accent) }
 .steps .need_you span { color: var(--ui-danger) }
 .memo h1 { margin-block: 1.5rem 1rem }
+.card-links { display: grid; gap: .65rem; margin-bottom: 1.25rem; padding: .8rem .95rem; border: 1px solid var(--ui-border); border-radius: .6rem; background: var(--ui-surface) }
+.card-link-group { display: grid; gap: .35rem }
+.card-link-group-name { font-size: .75rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--ui-muted) }
+.card-link-list { display: flex; flex-wrap: wrap; gap: .45rem .6rem }
+.card-link { display: inline-flex; flex-direction: column; justify-content: center; gap: .1rem; min-height: 40px; padding: .4rem .75rem; border: 1px solid var(--ui-border); border-radius: .45rem; background: var(--ui-bg); color: var(--ui-text); text-decoration: none; line-height: 1.35 }
+.card-link:hover { border-color: var(--ui-accent); color: var(--ui-accent); text-decoration: none }
+.card-link-label { font-size: .9rem; font-weight: 600 }
+.card-link small { font-size: .78rem; font-weight: 400; color: var(--ui-muted) }
 iframe { display: block; width: calc(100% + 12px); margin-inline: -6px; height: 18rem; border: 0 }
 .receipt { padding-block: 1rem; border-block: 1px solid var(--ui-border); margin-top: 1.25rem }
 .source { font-size: .9375rem; color: var(--ui-muted) }

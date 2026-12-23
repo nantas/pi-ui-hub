@@ -57,6 +57,12 @@ For example, a briefing about a missed reply might read like this.
 </article>
 ```
 
+## Make every navigable reference clickable
+
+Any object the reader can inspect or open—PRs, issues, commits, branches, repository docs or source files, live web workbenches, or preview URLs—must be presented as a clickable absolute `http://` or `https://` URL. Never leave bare PR/issue numbers (`PR #58`, `#57`), bare filenames, bare repo-relative paths (`docs/...`, `src/...`), or unreachable machine-local paths (`/var/folders/...`, `/tmp/...`, `/Users/...`, `~/.pi/...`) in a LAN card when a browser-reachable URL exists or the finding belongs inline in the prose.
+
+Pass primary entry points via the optional `links` parameter (`[{ label, url, group?, note? }]`), which the host renders above the card iframe as native clickable links without popup restrictions; keep `group` free-form and orthogonal to the current workflow rather than inventing rigid categories. Links inside card HTML should also use full `http(s)` URLs with `target="_blank" rel="noopener noreferrer"`. When a repository already provides a live web workbench or preview page, link to its managed LAN URL instead of rendering and embedding large multi-image base64 payloads inside the card.
+
 ## Publish and collect a decision
 
 Call `present_ui` with a stable `card_id`, a concise descriptive `title` (it appears directly as the one-line summary in the TUI pending dock, so state what the item is about rather than generic labels like "Update" or "Decision"), `kind`, non-empty `summary_markdown` and an `html` fragment. Lead the summary with the takeaway for the inbox excerpt. Include the reasoning and, for a decision, the options, recommendation and consequences so the exported summary stands alone. Keep sensitive information out of LAN-visible content. Reuse the ID to revise the same card. Use `action: "close"` with its ID, title, kind and summary to retire it without HTML.

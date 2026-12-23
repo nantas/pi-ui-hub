@@ -75,7 +75,7 @@ function receiptRow({ committedState, note, publication, ...row }: Receipt) {
   return { ...row, hasPublication: !!publication };
 }
 type ReceiptRow = ReturnType<typeof receiptRow>;
-function cardRow({ html, script, initialState, publicationTask, ...row }: Card): Card {
+function cardRow({ html, script, initialState, links, publicationTask, ...row }: Card): Card {
   return { ...row, summaryMarkdown: row.summaryMarkdown.slice(0, 1024) };
 }
 
@@ -172,7 +172,7 @@ export function openStore(home: string) {
   }
 
   function publish(input: Publication) {
-    const { sessionId, sessionName, cwd, cardId, title, kind, summaryMarkdown, html, script, initialState, action } = input;
+    const { sessionId, sessionName, cwd, cardId, title, kind, summaryMarkdown, links, html, script, initialState, action } = input;
     const existing = [...cards.values()].find(c => c.sessionId === sessionId && c.cardId === cardId);
     const updatedAt = new Date().toISOString();
     if (action === 'close') return existing && save({ ...readCard(existing.uid), status: 'closed', updatedAt });
@@ -184,7 +184,8 @@ export function openStore(home: string) {
       if (pending.has(previous.commitId)) pending.set(previous.commitId, snapshot);
       previous.hasPublication = true;
     }
-    return save({ sessionId, sessionName, cwd, cardId, title, kind, summaryMarkdown, html, script, initialState, action,
+    return save({ sessionId, sessionName, cwd, cardId, title, kind, summaryMarkdown,
+      ...(links?.length ? { links } : {}), html, script, initialState, action,
       gitRemote: normalizeRemote(input.gitRemote), publicationTask: tasks.get(sessionId),
       uid: existing?.uid ?? randomUUID(), revision: randomUUID(), updatedAt, status: kind === 'decision' ? 'pending' : 'unread' });
   }

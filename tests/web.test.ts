@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startServer } from '../src/daemon/server.ts';
+import { sortLanAddresses, startServer } from '../src/daemon/server.ts';
+import { validatePublication } from '../src/protocol.ts';
 import { isolate, post, publish } from './helpers.ts';
 
 test('management routes require the local key and public pages never disclose it', { timeout: 10000 }, async t => {
@@ -44,7 +45,7 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
   assert.equal(inbox.match(/<\/script>/g)?.length, 1);
   assert.ok(!inbox.includes('</iframe>'));
   const page = await (await fetch(`${info.localUrl}/cards/${uid}`)).text();
-  const frame = /<iframe sandbox="allow-scripts" srcdoc="([^"]+)" title=/.exec(page);
+  const frame = /<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="([^"]+)" title=/.exec(page);
   assert.ok(frame);
   assert.doesNotMatch(page, /allow-same-origin/);
   assert.equal(page.match(/<\/iframe>/g)?.length, 1);
@@ -118,4 +119,39 @@ test('sandbox stylesheet distinguishes active vs inactive toggle buttons and pre
   assert.ok(raw.includes('[aria-pressed="false"]'));
   assert.ok(raw.includes('[aria-pressed="true"]'));
   assert.ok(raw.includes("typeof note === 'string' && note.trim() ? note : document.getElementById('note')?.value"));
+});
+
+test('card links validate strictly, render orthogonally above the iframe, and preserve strict iframe CSP', { timeout: 10000 }, async t => {
+  isolate(t);
+  const { info, stop } = await startServer();
+  t.after(stop);
+  const { uid } = await publish(info, 'A', {
+    links: [
+      { label: 'PR #58', url: 'https://github.com/iaa-games/shelf-up/pull/58', group: 'GitHub', note: 'Closes #57' },
+      { label: 'Workbench', url: 'http://10.23.5.101:51773/tests/colliders.html?sku=dagashi_hand_drum', group: 'Review' },
+      { label: 'Docs & Notes', url: 'http://10.23.5.101:51773/__dev/doc?path=README.md' },
+    ],
+  });
+  const html = await (await fetch(`${info.localUrl}/cards/${uid}`)).text();
+  const navIdx = html.indexOf('<nav class="card-links"');
+  const frameIdx = html.indexOf('<iframe sandbox=');
+  assert.ok(navIdx > 0 && frameIdx > navIdx, 'host links bar should render above the iframe');
+  assert.ok(html.includes('href="https://github.com/iaa-games/shelf-up/pull/58" target="_blank" rel="noopener noreferrer"'));
+  assert.ok(html.includes('href="http://10.23.5.101:51773/tests/colliders.html?sku=dagashi_hand_drum" target="_blank" rel="noopener noreferrer"'));
+  assert.ok(html.includes('GitHub') && html.includes('Review') && html.includes('Closes #57'));
+
+  for (const badUrl of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi', 'docs/spec.md', '/relative/path']) {
+    assert.throws(() => validatePublication({
+      sessionId: 'S', cwd: '/tmp', cardId: 'bad', title: 'Bad', kind: 'brief',
+      summaryMarkdown: 'summary', html: '<p>ok</p>',
+      links: [{ label: 'Bad', url: badUrl }],
+    }), /http\(s\) URL/);
+  }
+});
+
+test('sortLanAddresses prioritizes RFC1918 LAN addresses ahead of TUN and link-local ranges', () => {
+  assert.deepEqual(
+    sortLanAddresses(['198.18.0.1', '169.254.10.2', '10.23.5.101', '192.168.1.20', '10.23.5.101']),
+    ['10.23.5.101', '192.168.1.20', '198.18.0.1', '169.254.10.2'],
+  );
 });
