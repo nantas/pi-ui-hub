@@ -89,3 +89,30 @@ test(
     assert.match(await html('/'), /Second edition/);
   },
 );
+
+test('returning to a project follows the grouped session even if origin was missing at publication', async (t) => {
+  isolate(t);
+  const { info, stop } = await startServer();
+  t.after(stop);
+  const html = async (path: string) => (await fetch(info.localUrl + path)).text();
+  await call(info, '/api/sessions/A/task', {
+    action: 'set',
+    cwd: '/demo',
+    goal: 'Verify release',
+    plan: [{ id: 'review', title: 'Review', status: 'working' }],
+  });
+  const early = await publish(info, 'A', { cardId: 'first', title: 'Before origin' });
+  const current = await publish(info, 'A', {
+    cardId: 'second',
+    title: 'After origin',
+    gitRemote: 'git@example.org:studio/repo.git',
+  });
+  await publish(info, 'B', { cwd: '/other', title: 'Another project' });
+  for (const { uid } of [early, current]) {
+    const card = await html('/cards/' + uid);
+    const projectLink = /class="return" href="([^"]+)"/.exec(card)![1].replaceAll('&amp;', '&');
+    const inbox = await html(projectLink);
+    assert.ok(inbox.includes('Before origin') && inbox.includes('After origin'));
+    assert.ok(!inbox.includes('Another project'));
+  }
+});

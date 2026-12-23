@@ -21,7 +21,7 @@ function excerpt(markdown: string) {
   return escape(text);
 }
 
-function row(card: Card, task: Task | undefined, back: string) {
+function row(card: Card, task: Task | undefined, source: SessionMetadata, back: string) {
   const { uid, status } = card;
   const more = card.summaryMarkdown.length > 140;
   const preview = excerpt(card.summaryMarkdown);
@@ -32,7 +32,7 @@ function row(card: Card, task: Task | undefined, back: string) {
   return `<article class="row">
 <div class="headline"><h3><a href="${escape(href)}">${escape(card.title)}</a></h3><span class="ui-badge ${status}">${statuses[status]}</span></div>
 ${more ? `<details id="summary-${escape(uid)}" class="excerpt"><summary>${preview.slice(0, 110).replace(/&[^;]*$/, '')}… <span>Show more</span></summary><p>${preview}</p></details>` : `<p class="excerpt">${preview}</p>`}
-<div class="byline"><strong>${project(task ?? card)}</strong><a href="${link({ session: card.sessionId, view: card.archived ? 'archive' : status === 'pending' || status === 'unread' ? 'inbox' : 'history' })}">${task ? escape(task.goal) : sessionName(card)}</a>${stamp(card.updatedAt)}</div>
+<div class="byline"><strong>${project(source)}</strong><a href="${link({ session: card.sessionId, view: card.archived ? 'archive' : status === 'pending' || status === 'unread' ? 'inbox' : 'history' })}">${task ? escape(task.goal) : sessionName(card)}</a>${stamp(card.updatedAt)}</div>
 <details class="origin" id="origin-${escape(uid)}"><summary>Source</summary><p>${sessionName(card)} · ${escape(card.cwd)}</p></details>
 ${card.deliveryStatus === 'pending_delivery' ? '<small>Waiting for delivery</small>' : archiveButton(card)}</article>`;
 }
@@ -58,8 +58,9 @@ export function digest(cards: Card[], tasks: Task[], query: URLSearchParams) {
     const prior = sources.get(c.sessionId);
     if (!prior || (!prior.gitRemote && c.gitRemote)) sources.set(c.sessionId, c);
   }
-  const selected =
-    session && sources.has(session) ? projectKey(sources.get(session)!) : query.get('project') || undefined;
+  // A card may predate the session's first origin. Resolve return links from the same grouping as the rail.
+  const owner = session || query.get('projectOf');
+  const selected = owner && sources.has(owner) ? projectKey(sources.get(owner)!) : query.get('project') || undefined;
   const buckets = new Map<string, Bucket>();
   const all = { pending: 0, unread: 0 };
   for (const [id, source] of sources) {
@@ -109,7 +110,7 @@ export function digest(cards: Card[], tasks: Task[], query: URLSearchParams) {
   const source = session ? sources.get(session) : selected ? buckets.get(selected)?.source : undefined;
   const current = session ? bySession.get(session) : undefined;
   const heading = source ? project(source) : 'All projects';
-  const rail = `<aside class="rail"><details class="fold" id="projects" open><summary>${heading} ${counts(all)}</summary>
+  const rail = `<aside class="rail"><details class="fold" id="projects" open><summary>${heading} ${counts((selected && buckets.get(selected)) || all)}</summary>
   <nav class="projects" aria-label="Projects"><a href="${link({ view })}"${!selected ? ' aria-current="true"' : ''}>All projects ${counts(all)}</a>
   ${items.map(projectLink).join('')}</nav>
   <p class="key"><span class="pending">Decisions</span><span class="unread">Briefs</span></p></details></aside>`;
@@ -144,7 +145,7 @@ export function digest(cards: Card[], tasks: Task[], query: URLSearchParams) {
       ? [...visible.filter((c) => c.status === 'pending'), ...visible.filter((c) => c.status === 'unread')]
       : visible;
   const shown = ordered.slice(Math.max(0, start - results.length), Math.max(0, start + pageSize - results.length));
-  const render = (c: Card) => row(c, bySession.get(c.sessionId), url(page));
+  const render = (c: Card) => row(c, bySession.get(c.sessionId), sources.get(c.sessionId)!, url(page));
   const group = (status: 'pending' | 'unread', title: string, empty: string) => {
     const total = visible.filter((c) => c.status === status).length;
     const content = shown

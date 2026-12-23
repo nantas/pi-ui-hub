@@ -73,7 +73,7 @@ export function taskPanel(task: Task | undefined, source: SessionMetadata) {
   const session = source.sessionId;
   const step = task?.plan.find((s) => s.status === 'need_you' || s.status === 'working');
   return `<aside id="roadmap" class="rail">
-    <a class="return" href="${link({ project: projectKey(task ?? source) })}">${project(task ?? source)} inbox</a>
+    <a class="return" href="${link({ projectOf: session })}">${project(task?.gitRemote ? task : source)} inbox</a>
     ${task ? `<details class="fold" id="mobile-plan" open><summary>${escape(task.goal)}<small>${escape(step?.title || task.activity || labels[task.status])} · View plan</small></summary>${roadmap(task)}</details>` : `<h3>${sessionName(source)}</h3>`}
     <div class="links"><a href="${link({ view: 'history', session })}">Session history</a><a href="${link({ view: 'archive', session })}">Archive</a></div>
   </aside>`;
