@@ -276,6 +276,7 @@ test('ensureDaemon automatically restarts an outdated daemon, preserves local-on
   assert.deepEqual(upgraded.lanUrls, []);
   assert.ok(upgraded.capabilities?.includes('summary-items'));
   assert.ok(upgraded.capabilities?.includes('open-link'));
+  assert.ok(upgraded.capabilities?.includes('session-roadmaps'));
 });
 
 test('offline decisions and dismissals replay in order across restart until individually acknowledged', limits, async t => {

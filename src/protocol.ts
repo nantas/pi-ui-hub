@@ -1,4 +1,4 @@
-export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link'] as const;
+export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link', 'session-roadmaps'] as const;
 export type DaemonCapability = (typeof REQUIRED_CAPABILITIES)[number];
 
 export interface DaemonInfo {
@@ -20,10 +20,34 @@ export function hasRequiredCapabilities(capabilities: unknown): boolean {
 
 export type State = Record<string, unknown>;
 
-export interface Publication {
+export interface SessionMetadata {
   sessionId: string;
   sessionName?: string;
   cwd: string;
+  gitRemote?: string;
+}
+
+export type StepStatus = 'pending' | 'working' | 'need_you' | 'done';
+export interface Step {
+  id: string;
+  title: string;
+  status: StepStatus;
+}
+
+export interface Task extends SessionMetadata {
+  goal: string;
+  background: string;
+  plan: Step[];
+  activity: string;
+  constraints: string[];
+  needYou: string;
+  status: StepStatus;
+  revision: string;
+  updatedAt: string;
+  archived?: boolean;
+}
+
+export interface Publication extends SessionMetadata {
   cardId: string;
   title: string;
   kind: 'brief' | 'decision';
@@ -35,6 +59,10 @@ export interface Publication {
 }
 
 export interface Card extends Publication {
+  archived?: boolean;
+  restored?: boolean;
+  publicationTask?: Task;
+  deliveryStatus?: Snapshot['deliveryStatus'];
   uid: string;
   revision: string;
   updatedAt: string;
@@ -62,6 +90,14 @@ export interface Commit extends Pick<Card, 'uid' | 'cardId' | 'sessionId' | 'tit
 export interface Snapshot extends Commit {
   revision: string;
   deliveryStatus: 'pending_delivery' | 'delivered';
+}
+
+export interface CardDetail {
+  card: Card;
+  task?: Task;
+  historical: boolean;
+  answer?: Commit;
+  versions: Pick<Snapshot, 'revision' | 'title' | 'action' | 'committedAt' | 'deliveryStatus'>[];
 }
 
 export function isObject(value: unknown): value is State {

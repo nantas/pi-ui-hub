@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
@@ -5,6 +6,36 @@ import { call, events } from './client.ts';
 import { ensureDaemon } from './daemon/bootstrap.ts';
 import { formatStatusSummary, sanitizeTitle, UiHubOverlay } from './overlay.ts';
 import { cardUrls, isObject, validatePublication, type Commit, type Summary } from './protocol.ts';
+
+import { normalizeRemote } from './remote.ts';
+import type { Task } from './protocol.ts';
+
+function origin(cwd: string) {
+  try {
+    const remote = execFileSync('git', ['config', '--get', 'remote.origin.url'], {
+      cwd, encoding: 'utf8', timeout: 1200, maxBuffer: 8192, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return remote.includes(':') ? normalizeRemote(remote) : undefined;
+  } catch { return undefined; }
+}
+
+const step = {
+  id: Type.String({ minLength: 1, maxLength: 100 }),
+  status: Type.Enum(['pending', 'working', 'need_you', 'done'] as const, { type: 'string' }),
+};
+const taskParameters = Type.Object({
+  action: Type.Enum(['get', 'set', 'update', 'complete'] as const, { type: 'string' }),
+  revision: Type.Optional(Type.String({ maxLength: 100, description: 'Use the latest task revision to reject stale writes.' })),
+  goal: Type.Optional(Type.String()),
+  background: Type.Optional(Type.String()),
+  plan: Type.Optional(Type.Array(Type.Object({ ...step, title: Type.String() }), {
+    minItems: 1, maxItems: 100, description: 'Full plan, required for set. Replaces the plan on update.',
+  })),
+  steps: Type.Optional(Type.Array(Type.Object(step), { description: 'Change only these step statuses by stable id.' })),
+  activity: Type.Optional(Type.String()),
+  constraints: Type.Optional(Type.Array(Type.String())),
+  needYou: Type.Optional(Type.String({ description: 'What requires the reader now. Clear with an empty string.' })),
+});
 
 const registered = Symbol.for('pi-ui-hub.registered');
 const customType = 'pi-ui-hub/commit';
@@ -144,7 +175,7 @@ export default function uiHub(pi: ExtensionAPI) {
         action = 'publish' } = params;
       const initialState = decodeInitialState(params.initial_state);
       const input = { sessionId, sessionName: ctx.sessionManager.getSessionName(), cwd: ctx.cwd,
-        cardId, title, kind, summaryMarkdown, html, script, initialState, action };
+        gitRemote: origin(ctx.cwd), cardId, title, kind, summaryMarkdown, html, script, initialState, action };
       validatePublication(input);
       if (!active) bind(undefined, ctx);
       const info = await ensureDaemon();
@@ -155,6 +186,24 @@ export default function uiHub(pi: ExtensionAPI) {
       }
       const details = { status, cardId, uid, sessionId, kind, title, action, ...cardUrls(info, uid), summaryMarkdown };
       return { content: [{ type: 'text', text: `${title} (${status})\n${details.url}\n\n${summaryMarkdown}` }], details };
+    },
+  });
+
+  pi.registerTool({
+    name: 'ui_task', label: 'Session roadmap',
+    description: 'Read or maintain the current Pi session roadmap. Get on resume, set a verified goal and plan in a new session. Update observed progress quietly. Complete only when the work is finished.',
+    promptGuidelines: [
+      'For multi-step work use ui_task to keep the roadmap current. On handoff verify progress and set the new session plan explicitly.',
+      'Use need_you only for an actual dependency. Use present_ui for a briefing or decision. A reply requesting more work leaves the task open.',
+    ],
+    parameters: taskParameters,
+    async execute(_callId, params, _signal, _onUpdate, ctx) {
+      const sessionId = ctx.sessionManager.getSessionId();
+      const data = params.action === 'get' ? undefined : { ...params,
+        sessionName: ctx.sessionManager.getSessionName(), cwd: ctx.cwd, gitRemote: origin(ctx.cwd) };
+      const info = await ensureDaemon();
+      const details = await call<{ task: Task | null }>(info, `/api/sessions/${encodeURIComponent(sessionId)}/task`, data);
+      return { content: [{ type: 'text', text: JSON.stringify(details) }], details };
     },
   });
 

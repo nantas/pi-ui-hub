@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Card } from '../protocol.ts';
+import type { Card, CardDetail, Task } from '../protocol.ts';
 import { hostScript, srcdoc } from './sandbox.ts';
 import { host } from './styles.ts';
 
@@ -52,7 +52,7 @@ function group(title: string, cards: Card[], empty: string) {
     ([...sessions.values()].flat().map(row).join('') || `<p class="empty">${empty}</p>`) + '</section>';
 }
 
-export function renderInbox(cards: Card[]) {
+export function renderInbox(cards: Card[], tasks: Task[] = [], query = new URLSearchParams()) {
   return page('Inbox', `<header class="masthead"><h1>Inbox</h1><span>Pi UI Hub</span><span id="live" role="status">Connecting…</span></header>
 <main class="digest">
 ${group('Pending Decisions', cards.filter(c => c.status === 'pending'), 'No decisions waiting.')}
@@ -92,7 +92,7 @@ function actions(card: Card) {
 <button class="ui-btn secondary" data-action="dismiss">Dismiss</button></div>`;
 }
 
-export function renderCard(card: Card) {
+export function renderCard(card: Card, detail?: CardDetail, query = new URLSearchParams()) {
   const nonce = randomUUID();
   const open = ['pending', 'unread'].includes(card.status);
   const resolved = !open && card.status !== 'read';

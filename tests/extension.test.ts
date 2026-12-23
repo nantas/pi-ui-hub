@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
@@ -91,7 +91,7 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
   const { extensions: [extension], runtime } = await load();
   const shutdown = extension.handlers.get('session_shutdown')![0];
   try {
-    assert.deepEqual([...extension.tools.keys()], ['present_ui']);
+    assert.deepEqual([...extension.tools.keys()], ['present_ui', 'ui_task']);
     assert.deepEqual([...extension.commands.keys()], ['ui']);
     const duplicate = (await load()).extensions[0];
     assert.equal(duplicate.tools.size, 0);
@@ -114,6 +114,28 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
       manager.appendCustomMessageEntry(message.customType, text, true, payload);
     };
     await extension.handlers.get('session_start')![0]({ type: 'session_start', reason: 'startup' }, ctx);
+    const config = join(home, 'gitconfig');
+    writeFileSync(config, '[remote "origin"]\n  url = https://user:secret@EXAMPLE.com/org/repo.git?token=secret\n');
+    const original = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = config;
+    t.after(() => {
+      if (original === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = original;
+    });
+    const task = extension.tools.get('ui_task')!.definition;
+    const runTask = async (args: ToolCall['arguments'], owner = ctx) => {
+      const validated = validateToolArguments(task, { type: 'toolCall', name: 'ui_task', id: 'task', arguments: args });
+      return (await task.execute('task', validated, undefined, undefined, owner)).details as { task: import('../src/protocol.ts').Task | null };
+    };
+    assert.equal((await runTask({ action: 'get' })).task, null);
+    const { task: current } = await runTask({ action: 'set', goal: 'Ship', plan: [{ id: 'a', title: 'Build', status: 'working' }] });
+    assert.equal(current?.sessionId, sessionId);
+    assert.equal(current?.sessionName, 'Release');
+    assert.equal(current?.cwd, cwd);
+    assert.equal(current?.gitRemote, 'example.com/org/repo');
+    assert.equal((await runTask({ action: 'get' }, context(cwd, SessionManager.inMemory(cwd)).ctx)).task, null);
+    await assert.rejects(runTask({ action: 'update', steps: [{ id: 'missing', status: 'done' }] }), /step/);
+    assert.equal((await runTask({ action: 'update', steps: [{ id: 'a', status: 'done' }] })).task?.plan[0].title, 'Build');
     const tool = extension.tools.get('present_ui')!.definition;
     const input = { card_id: 'plan', title: 'Choose a date\nfor release', kind: 'decision', summary_markdown: 'Ship on **Friday**?', html: '<p>Pick a day</p>' };
     const execute = (overrides = {}) => tool.execute('id', { ...input, ...overrides }, undefined, undefined, ctx);
@@ -126,6 +148,9 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
       status: 'published', sessionId, uid: details.uid, summaryMarkdown: input.summary_markdown,
       url: `${info.localUrl}/cards/${details.uid}`, localUrl: `${info.localUrl}/cards/${details.uid}`, lanUrls: [] });
     assert.deepEqual(result.content, [{ type: 'text', text: `${input.title} (published)\n${details.url}\n\n${input.summary_markdown}` }]);
+    const saved = readJson<Card>(join(home, 'cards', `${details.uid}.json`))!;
+    assert.equal(saved.gitRemote, 'example.com/org/repo');
+    assert.doesNotMatch(JSON.stringify(saved), /secret/);
     assert.equal(deliveries.length, 0);
     const activeLines = widgets.at(-1)!;
     assert.match(stripTerminalSequences(activeLines[0]), /UI Hub \(1\) · 1 待决策/);
@@ -188,9 +213,12 @@ test('Pi SDK loads only one extension, publishes immediately, routes follow-ups,
     await shutdown({ type: 'session_shutdown', reason: 'reload' }, ctx);
     assert.equal((await ensureDaemon()).pid, info.pid);
     const reloaded = (await load()).extensions[0];
-    assert.deepEqual([...reloaded.tools.keys()], ['present_ui']);
+    assert.deepEqual([...reloaded.tools.keys()], ['present_ui', 'ui_task']);
     assert.deepEqual([...reloaded.commands.keys()], ['ui']);
     await reloaded.handlers.get('session_start')![0]({ type: 'session_start', reason: 'reload' }, ctx);
+    const resumed = await reloaded.tools.get('ui_task')!.definition.execute('task', { action: 'get' }, undefined, undefined, ctx);
+    assert.equal((resumed.details as { task: import('../src/protocol.ts').Task }).task.plan[0].status, 'done');
+    assert.equal((await runTask({ action: 'complete' })).task?.status, 'done');
     const other = context(cwd, SessionManager.inMemory(cwd));
     await reloaded.handlers.get('session_switch')![0]({ type: 'session_switch' }, other.ctx);
     await eventually(() => other.widgets.length > 0);
