@@ -31,6 +31,9 @@ test(
     assert.ok(!project.includes(other.uid));
     assert.match(project, /1 pending decisions/);
     assert.match(project, /1 unread briefs/);
+  const foldedCounts = /id="projects" open><summary>(.+?)<\/summary>/.exec(project)![1];
+  assert.match(foldedCounts, /1 pending decisions/);
+  assert.doesNotMatch(foldedCounts, /2 pending decisions/);
     assert.equal((await html('/?view=history')).match(/History only/g)?.length, 20);
     assert.equal((await html('/?view=history&page=2')).match(/History only/g)?.length, 3);
     assert.equal((await html('/?view=history&q=History+only+17')).match(/History only 17<\/a>/g)?.length, 1);

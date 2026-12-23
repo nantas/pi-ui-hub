@@ -12,6 +12,8 @@ export function normalizeRemote(value: unknown): string | undefined {
     const match = /^(?:[^@\s/]+@)?([\w.-]+(?::\d+)?)(?::|\/)([^?#]+)/.exec(remote);
     if (!match || (match[1].length === 1 && remote[1] === ':')) return;
     [, host, path] = match;
+    // scp syntax accepts an absolute repository path (host:/srv/team/repo.git).
+    if (path.startsWith('/') && !remote.includes('://')) path = path.slice(1);
   }
   path = path.replace(/\/+$/, '').replace(/\.git$/, '');
   if (/^\.{1,2}$/.test(host) || !/^[\w.-]+(:\d+)?$/.test(host) || !path.split('/').every(part => /^[\w.-]+$/.test(part) && !/^\.{1,2}$/.test(part))) return;

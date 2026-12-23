@@ -202,6 +202,7 @@ test('legacy records recover from stale metadata and warm listing skips card bod
 });
 
 test('origin grouping strips credentials and retains only safe remote coordinates', () => {
+  assert.equal(normalizeRemote('git@example.org:/srv/org/repo.git'), 'example.org/srv/org/repo');
   for (const value of ['git@example.org:org/repo.git', 'ssh://git@Example.org:22/org/repo',
     'https://user:token@example.org/org/repo.git?secret=1#key', 'example.org/org/repo']) {
     assert.equal(normalizeRemote(value), 'example.org/org/repo');
