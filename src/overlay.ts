@@ -243,7 +243,7 @@ export class UiHubOverlay {
         ? theme.fg('error', '!')
         : theme.fg('dim', '○');
     const prefix = `${theme.fg('dim', connector)} ${glyph} `;
-    const url = row.readThisTurn ? cardUrls(info, row.item.uid).localUrl : cardOpenUrl(info, row.item.uid);
+    const url = row.readThisTurn ? cardUrls(info, row.item.uid).url : cardOpenUrl(info, row.item.uid);
     const label = row.readThisTurn ? '已读 ↗' : row.item.kind === 'decision' ? '去决策 ↗' : '查看 ↗';
     const actionTag = osc8
       ? row.readThisTurn

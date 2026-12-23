@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1] - 2026-12-23
+
+- Open pending and recently read cards from the TUI dock using the same LAN address as `present_ui`. Clickable tags and plain links fall back to loopback when the daemon advertises no LAN address.
+
 ## [0.3.0] - 2026-12-23
 
 - Add a session-scoped `ui_task` roadmap with silent progress updates, project navigation and distinct pending and unread counts.

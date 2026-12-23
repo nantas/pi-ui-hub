@@ -118,13 +118,17 @@ export function validatePublication(p: Publication) {
   if (p.initialState !== undefined && !isObject(p.initialState)) throw new Error('Invalid initial_state');
 }
 
+function browserBaseUrl(info: DaemonInfo) {
+  return info.lanUrls[0] ?? info.localUrl;
+}
+
 export function cardUrls(info: DaemonInfo, uid: string) {
   const path = `/cards/${encodeURIComponent(uid)}`;
   const localUrl = info.localUrl + path;
   const lanUrls = info.lanUrls.map(url => url + path);
-  return { localUrl, lanUrls, url: lanUrls[0] ?? localUrl };
+  return { localUrl, lanUrls, url: browserBaseUrl(info) + path };
 }
 
 export function cardOpenUrl(info: DaemonInfo, uid: string) {
-  return `${info.localUrl}/open/${encodeURIComponent(uid)}`;
+  return `${browserBaseUrl(info)}/open/${encodeURIComponent(uid)}`;
 }

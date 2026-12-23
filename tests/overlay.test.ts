@@ -31,7 +31,7 @@ const sampleInfo: DaemonInfo = {
   bindHost: '0.0.0.0',
   port: 4319,
   localUrl: 'http://127.0.0.1:4319',
-  lanUrls: ['http://192.168.1.10:4319'],
+  lanUrls: ['http://192.168.1.10:4319', 'http://10.0.0.2:4319'],
   localIPCKey: 'secret',
   startedAt: '2026-12-22T00:00:00.000Z',
 };
@@ -121,11 +121,11 @@ test('UiHubOverlay renders Chinese tree with dedicated OSC-8 click tags and no r
   // Raw URL must never appear in visible terminal text when OSC-8 is enabled.
   for (const text of plain) assert.doesNotMatch(text, /http:\/\//);
 
-  // Title columns are NOT linked; only the dedicated action tag is linked to /open/:uid.
+  // Only the action tag links to the first advertised LAN address.
   assert.equal(getOsc8LinkAtColumn(lines[1], 6), undefined);
-  assert.equal(getOsc8LinkAtColumn(lines[1], visibleWidth(lines[1]) - 2), 'http://127.0.0.1:4319/open/uid-1');
+  assert.equal(getOsc8LinkAtColumn(lines[1], visibleWidth(lines[1]) - 2), 'http://192.168.1.10:4319/open/uid-1');
   assert.equal(getOsc8LinkAtColumn(lines[2], 6), undefined);
-  assert.equal(getOsc8LinkAtColumn(lines[2], visibleWidth(lines[2]) - 2), 'http://127.0.0.1:4319/open/uid-2');
+  assert.equal(getOsc8LinkAtColumn(lines[2], visibleWidth(lines[2]) - 2), 'http://192.168.1.10:4319/open/uid-2');
 });
 
 test('UiHubOverlay truncates long titles without clipping OSC-8 tags and respects width', () => {
@@ -141,7 +141,7 @@ test('UiHubOverlay truncates long titles without clipping OSC-8 tags and respect
   }
   const plainRow = stripTerminalSequences(lines[1]);
   assert.match(plainRow, /…  查看 ↗$/);
-  assert.equal(getOsc8LinkAtColumn(lines[1], visibleWidth(lines[1]) - 2), 'http://127.0.0.1:4319/open/uid-1');
+  assert.equal(getOsc8LinkAtColumn(lines[1], visibleWidth(lines[1]) - 2), 'http://192.168.1.10:4319/open/uid-1');
 });
 
 test('UiHubOverlay falls back to plain open URL when terminal lacks OSC-8 hyperlinks, including 80-column UUID rows', () => {
@@ -152,7 +152,7 @@ test('UiHubOverlay falls back to plain open URL when terminal lacks OSC-8 hyperl
   overlay.updateSummary(makeSummary([
     { ...makeItem(1, 'decision', 'LaTeX 中文'), uid: decisionUuid },
     { ...makeItem(2, 'brief', '性能基线对比'), uid: briefUuid },
-  ]), sampleInfo);
+  ]), { ...sampleInfo, bindHost: '127.0.0.1', lanUrls: [] });
 
   // At 80 columns, real UUID URLs must stay complete for both decisions and briefs without overflowing width.
   const lines80 = harness.mounted!.render(80);
@@ -176,6 +176,35 @@ test('UiHubOverlay falls back to plain open URL when terminal lacks OSC-8 hyperl
     stripTerminalSequences(lines100[1]),
     new RegExp(`LaTeX 中文  去决策 http://127\\.0\\.0\\.1:4319/open/${decisionUuid}$`),
   );
+});
+
+test('plain links retain the entire LAN URL for pending and read rows in 80 columns', () => {
+  const harness = makeUiHarness();
+  const overlay = new UiHubOverlay(harness.uiCtx, { supportsHyperlinks: () => false });
+  const item = { ...makeItem(1, 'brief', '局域网简报'), uid: '123e4567-e89b-12d3-a456-426614174000' };
+  const info = { ...sampleInfo, port: 65535, localUrl: 'http://127.0.0.1:65535', lanUrls: ['http://192.168.100.200:65535'] };
+  overlay.updateSummary(makeSummary([item]), info);
+  for (const route of ['open', 'cards']) {
+    const line = harness.mounted!.render(80)[1];
+    assert.ok(visibleWidth(line) <= 80);
+    assert.ok(stripTerminalSequences(line).endsWith(`http://192.168.100.200:65535/${route}/${item.uid}`));
+    if (route === 'open') overlay.markReadInTurn({ ...item, status: 'read' }, info);
+  }
+});
+
+test('local-only links stay on loopback for both active and read rows', () => {
+  const harness = makeUiHarness();
+  const overlay = new UiHubOverlay(harness.uiCtx, { supportsHyperlinks: () => true });
+  const info = { ...sampleInfo, bindHost: '127.0.0.1', lanUrls: [] };
+  const item = { ...makeItem(1, 'brief', '本机简报'), uid: 'a/b' };
+  const target = () => {
+    const line = harness.mounted!.render(80)[1];
+    return getOsc8LinkAtColumn(line, visibleWidth(line) - 2);
+  };
+  overlay.updateSummary(makeSummary([item]), info);
+  assert.equal(target(), 'http://127.0.0.1:4319/open/a%2Fb');
+  overlay.markReadInTurn({ ...item, status: 'read' }, info);
+  assert.equal(target(), 'http://127.0.0.1:4319/cards/a%2Fb');
 });
 
 test('UiHubOverlay caps visible rows at 6, folds overflow, expands on Ctrl+O, and toggles collapse on heading click', () => {
@@ -236,7 +265,7 @@ test('UiHubOverlay keeps clicked read brief visible with strikethrough until nex
   assert.equal(plain[0], '○ UI Hub (0) · 本轮已读 1');
   assert.equal(plain[1], '└─ ✓ 渲染管线报告  已读 ↗');
   assert.ok(readLines[1].includes('\x1b[9m'));
-  assert.equal(getOsc8LinkAtColumn(readLines[1], visibleWidth(readLines[1]) - 2), 'http://127.0.0.1:4319/cards/uid-1');
+  assert.equal(getOsc8LinkAtColumn(readLines[1], visibleWidth(readLines[1]) - 2), 'http://192.168.1.10:4319/cards/uid-1');
 
   // Next turn clears recently read briefs and unmounts the widget.
   overlay.hideReadFromPreviousTurn();

@@ -9,12 +9,12 @@ Pi UI Hub gives Pi sessions on one machine a shared inbox for interactive briefs
 Use Node.js 24 or newer and a Node-hosted Pi installation.
 
 ```sh
-pi install git:github.com/nantas/pi-ui-hub@v0.3.0
+pi install git:github.com/nantas/pi-ui-hub@v0.3.1
 ```
 
 1. Start Pi or run `/reload`. Type `/ui` to see the daemon PID, the current session's counts and available inbox URLs.
 2. Ask Pi to “Use present_ui to compare the release options and let me choose a date.” The bundled [authoring skill](skills/pi-ui-hub/SKILL.md) explains how to build a card.
-3. Use the live tree dock above the editor to inspect pending counts and open each card via its dedicated clickable tag (`去决策 ↗` / `查看 ↗`). For a second device, use the LAN address in the tool result or `/ui`. The inbox shows pending decisions in red and unread briefs in blue. Select a project to filter by Git origin, or use **All projects**.
+3. Use the live tree dock above the editor to inspect pending counts and open each card via its dedicated clickable tag (`去决策 ↗` / `查看 ↗`). Dock links use the first advertised LAN address, just like `present_ui`. When no LAN address is available, they use loopback. Use `/ui` to see all addresses. The inbox shows pending decisions in red and unread briefs in blue. Select a project to filter by Git origin, or use **All projects**.
 4. Clicking a brief link in the TUI dock opens `/open/:uid`, marks the brief `read` immediately so the pending count updates in real time, and keeps the dimmed row visible until the next turn. On a decision, review the draft and add an optional note. **Submit decision** and **Dismiss** send a snapshot to Pi. If the original session is offline, resume that same session to receive its queued messages.
 
 A repeated card ID updates the existing URL within its session. The tool result keeps the summary and link in session history, so an export stays readable after the card changes or the daemon stops.
@@ -43,7 +43,7 @@ One detached Node process serves each state directory and survives Pi shutdown. 
 | `PI_UI_HUB_PORT` | Pin a port without fallback. Use `0` for an OS-assigned port. |
 | `PI_UI_HUB_HOST` | Override the bind address. Use `127.0.0.1` for loopback or `0.0.0.0` for LAN access. |
 
-Existing clients reuse a healthy compatible daemon. When an upgraded extension detects an older daemon from the same state directory lacking required capabilities, it stops that verified PID with `SIGTERM` and restarts the daemon automatically. To change settings manually, close Pi sessions using that directory, verify the PID reported by `/ui` still belongs to the hub, then send that process SIGTERM (`kill -TERM <pid>` on Unix). The next session starts it again. Active sessions reconnect automatically. For removal, run `pi remove git:github.com/nantas/pi-ui-hub@v0.3.0` and stop the daemon separately.
+Existing clients reuse a healthy compatible daemon. When an upgraded extension detects an older daemon from the same state directory lacking required capabilities, it stops that verified PID with `SIGTERM` and restarts the daemon automatically. To change settings manually, close Pi sessions using that directory, verify the PID reported by `/ui` still belongs to the hub, then send that process SIGTERM (`kill -TERM <pid>` on Unix). The next session starts it again. Active sessions reconnect automatically. For removal, run `pi remove git:github.com/nantas/pi-ui-hub@v0.3.1` and stop the daemon separately.
 
 Roadmaps, cards and receipts remain on disk. Archiving changes visibility and keeps links valid. The first start indexes existing records. Later starts reuse the index and load large bodies on demand. Protect the state directory and its backups, including the local management key in `daemon.json`. See the [protocol and session contract](docs/contract.md) for recovery, isolation and delivery semantics.
 
