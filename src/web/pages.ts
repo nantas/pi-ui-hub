@@ -73,7 +73,7 @@ function cardLinksSection(links?: CardLink[]) {
   return `<nav class="card-links" aria-label="Links">${rows}</nav>`;
 }
 
-export function renderCard(card: Card, detail?: CardDetail, query = new URLSearchParams()) {
+export function renderCard(card: Card, detail?: CardDetail, query = new URLSearchParams(), lanAddresses: readonly string[] = []) {
   const panel = taskPanel(detail?.task, card);
   if (query.get('panel') === 'roadmap') return panel;
   const nonce = randomUUID();
@@ -89,7 +89,7 @@ export function renderCard(card: Card, detail?: CardDetail, query = new URLSearc
 ${detail?.historical ? `<p class="scope">Past decision · <a href="/cards/${encodeURIComponent(card.uid)}">Open current version</a></p>` : ''}
 <h1>${escape(card.title)}</h1>
 ${cardLinksSection(card.links)}
-<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="${escape(srcdoc(card, nonce))}" title="${escape(card.title)}"></iframe>
+<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="${escape(srcdoc(card, nonce, lanAddresses))}" title="${escape(card.title)}"></iframe>
 ${decisionHistory(card, detail)}
 <details class="source"><summary>Source and static summary</summary>
 <dl><dt>Project</dt><dd>${escape(card.cwd)}</dd><dt>Session</dt><dd>${escape(card.sessionName || '')} <code>${escape(card.sessionId)}</code></dd>

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.3] - 2026-12-26
+
+- Allow cards and host pages to load `<img>` assets from same-host local HTTP(S) ports (`127.0.0.1`, `localhost`, and the daemon's active non-internal IPv4 addresses matching `bindHost`) in both the host HTTP CSP header and the sandboxed iframe `<meta>` CSP, while keeping third-party/external image hosts, `connect-src 'none'`, `font-src 'none'`, `form-action 'none'`, and the opaque iframe origin blocked.
+- Advertise the `local-host-images` daemon capability so existing clients automatically restart older daemons on upgrade.
+
 ## [0.3.2] - 2026-12-23
 
 - Add optional host-rendered `links` (`{ label, url, group?, note? }`, strictly `http://` or `https://`) to `present_ui`, rendered above the card iframe with automatic `card-links` daemon capability upgrade.

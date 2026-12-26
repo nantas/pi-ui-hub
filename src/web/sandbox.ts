@@ -5,9 +5,40 @@ export function literal(value: unknown) {
   return JSON.stringify(value).replaceAll('<', '\\u003c');
 }
 
-export function srcdoc(card: Card, nonce: string) {
+function isIpv4(value: string): boolean {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) return false;
+  return value.split('.').every(part => Number(part) <= 255);
+}
+
+export function localHostImageSources(lanAddresses: readonly string[] = []): string {
+  const sources = new Set<string>([
+    'data:',
+    'blob:',
+    'http://127.0.0.1:*',
+    'http://localhost:*',
+    'https://127.0.0.1:*',
+    'https://localhost:*',
+  ]);
+  for (const address of lanAddresses) {
+    if (isIpv4(address)) {
+      sources.add(`http://${address}:*`);
+      sources.add(`https://${address}:*`);
+    }
+  }
+  return [...sources].join(' ');
+}
+
+export function hostCsp(lanAddresses: readonly string[] = []): string {
+  return `default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src ${localHostImageSources(lanAddresses)}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+}
+
+export function sandboxCsp(lanAddresses: readonly string[] = []): string {
+  return `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src ${localHostImageSources(lanAddresses)}; font-src 'none'; connect-src 'none'; form-action 'none'`;
+}
+
+export function srcdoc(card: Card, nonce: string, lanAddresses: readonly string[] = []) {
   return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="${sandboxCsp(lanAddresses)}">
 <style>${sandbox}</style>
 <script>
 (() => {

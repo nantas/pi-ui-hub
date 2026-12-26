@@ -278,6 +278,7 @@ test('ensureDaemon automatically restarts an outdated daemon, preserves local-on
   assert.ok(upgraded.capabilities?.includes('open-link'));
   assert.ok(upgraded.capabilities?.includes('session-roadmaps'));
   assert.ok(upgraded.capabilities?.includes('card-links'));
+  assert.ok(upgraded.capabilities?.includes('local-host-images'));
 });
 
 test('offline decisions and dismissals replay in order across restart until individually acknowledged', limits, async t => {

@@ -6,7 +6,7 @@ The Node daemon owns session roadmaps, cards, commits and delivery state. Pi own
 
 The state root is `PI_UI_HUB_HOME` or `~/.pi/agent/ui-hub`. `config.json` stores `preferredPort` (default `4319`) and `bindHost` (default `0.0.0.0`). `PI_UI_HUB_HOST` and `PI_UI_HUB_PORT` override them. A busy preferred port falls back to an OS-assigned port and saves the result. A pinned port must be available. Port `0` explicitly requests an available port.
 
-The daemon atomically replaces `daemon.json` with mode `0600`. Its fields are `version: 1`, `capabilities` (`["summary-items", "open-link", "session-roadmaps", "card-links"]`), `pid`, `bindHost`, `port`, `localUrl`, `lanUrls`, `localIPCKey` and `startedAt` (UTC ISO timestamp). `localUrl` is `http://127.0.0.1:<port>`. LAN URLs use non-internal IPv4 interfaces, sorting RFC1918 private addresses ahead of virtual/TUN (`198.18.0.0/15`) and link-local (`169.254.0.0/16`) ranges. Keep the management key private.
+The daemon atomically replaces `daemon.json` with mode `0600`. Its fields are `version: 1`, `capabilities` (`["summary-items", "open-link", "session-roadmaps", "card-links", "local-host-images"]`), `pid`, `bindHost`, `port`, `localUrl`, `lanUrls`, `localIPCKey` and `startedAt` (UTC ISO timestamp). `localUrl` is `http://127.0.0.1:<port>`. LAN URLs use non-internal IPv4 interfaces, sorting RFC1918 private addresses ahead of virtual/TUN (`198.18.0.0/15`) and link-local (`169.254.0.0/16`) ranges. Keep the management key private.
 
 Clients probe `GET /api/health` over loopback with an 800 ms timeout and check `version`, `pid`, `startedAt` and required `capabilities` against discovery metadata. If a healthy daemon in the same state directory lacks required capabilities, the client serializes an upgrade lock, verifies that `daemon.lock` in that directory is owned by the same PID and that the running process's working directory matches that state directory (refusing to signal with a manual-upgrade diagnostic otherwise), persists the daemon's `bindHost` into `config.json` so upgrading clients cannot widen a local-only listener, sends `SIGTERM`, waits for it to exit and restarts the daemon cleanly. If needed, a client creates `daemon.lock` exclusively, repeats discovery, starts a detached Node child and transfers lock ownership to its PID. A live owner retains the lock even during a slow probe. Contenders reclaim dead owners and wait for health before using the daemon. Pi shutdown aborts its subscription. The daemon keeps running.
 
@@ -80,10 +80,10 @@ The inbox derives an expandable text excerpt from `summaryMarkdown`, removing co
 
 ## Sandbox contract
 
-The host escapes all `srcdoc` attribute content and keeps the static summary outside the frame. Optional `links` entries (`{ label, url, group?, note? }`, up to 50 items with strictly `http://` or `https://` URLs) render in a host-side navigation bar above the frame. Model HTML and script run under `<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox">` with an opaque origin and this CSP.
+The host escapes all `srcdoc` attribute content and keeps the static summary outside the frame. Optional `links` entries (`{ label, url, group?, note? }`, up to 50 items with strictly `http://` or `https://` URLs) render in a host-side navigation bar above the frame. Model HTML and script run under `<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox">` with an opaque origin and this CSP (where `<local-host-img-src>` allows `data: blob: http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*` plus `http://<ip>:* https://<ip>:*` for each non-internal local IPv4 interface matching `bindHost`, while blocking all third-party/external origins).
 
 ```text
-default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'
+default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src <local-host-img-src>; font-src 'none'; connect-src 'none'; form-action 'none'
 ```
 
 The host injects adaptive CSS variables and components documented in the [authoring skill](../skills/pi-ui-hub/SKILL.md). Scripts run after the HTML fragment. `window.ui` exposes four members.

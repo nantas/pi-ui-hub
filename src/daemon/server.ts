@@ -14,6 +14,7 @@ import {
   type SummaryItem,
 } from '../protocol.ts';
 import { renderCard, renderInbox } from '../web/pages.ts';
+import { hostCsp } from '../web/sandbox.ts';
 import { atomicWrite, openStore, payload, readJson, stateHome } from './store.ts';
 import { Conflict } from './task.ts';
 
@@ -25,6 +26,14 @@ export function sortLanAddresses(addresses: string[]): string[] {
     return 1;
   };
   return [...new Set(addresses)].sort((a, b) => rank(a) - rank(b));
+}
+
+export function currentLanAddresses(bindHost: string): string[] {
+  return sortLanAddresses(
+    Object.values(networkInterfaces()).flat()
+      .filter(n => n && !n.internal && n.family === 'IPv4' && ['0.0.0.0', '::', n.address].includes(bindHost))
+      .map(n => n!.address),
+  );
 }
 
 function json(res: ServerResponse, data: unknown, status = 200) {
@@ -214,8 +223,9 @@ export async function startServer() {
     const uid = /^\/cards\/([^/]+)$/.exec(path)?.[1];
     const detail = get && uid ? store.detail(decodeURIComponent(uid), query.get('revision') ?? undefined, query.get('panel') === 'roadmap') : undefined;
     if (get && (path === '/' || detail)) {
-      res.setHeader('Content-Security-Policy', "default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-      const html = detail ? renderCard(detail.card, detail, query) : renderInbox(store.list(), [...store.tasks.values()], query);
+      const lanAddresses = currentLanAddresses(bindHost);
+      res.setHeader('Content-Security-Policy', hostCsp(lanAddresses));
+      const html = detail ? renderCard(detail.card, detail, query, lanAddresses) : renderInbox(store.list(), [...store.tasks.values()], query);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
       return;
     }
@@ -256,11 +266,7 @@ export async function startServer() {
       servers.push(local);
       await listen(local, '127.0.0.1', port);
     }
-    const lanAddresses = sortLanAddresses(
-      Object.values(networkInterfaces()).flat()
-        .filter(n => n && !n.internal && n.family === 'IPv4' && ['0.0.0.0', '::', n.address].includes(bindHost))
-        .map(n => n!.address),
-    );
+    const lanAddresses = currentLanAddresses(bindHost);
     const lanUrls = lanAddresses.map(address => `http://${address}:${port}`);
     info = { version: 1, capabilities, pid: process.pid, bindHost, port, localUrl: `http://127.0.0.1:${port}`, lanUrls,
       localIPCKey, startedAt: new Date().toISOString() };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sortLanAddresses, startServer } from '../src/daemon/server.ts';
 import { validatePublication } from '../src/protocol.ts';
+import { hostCsp, localHostImageSources, sandboxCsp } from '../src/web/sandbox.ts';
 import { isolate, post, publish } from './helpers.ts';
 
 test('management routes require the local key and public pages never disclose it', { timeout: 10000 }, async t => {
@@ -44,7 +45,9 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
   assert.equal(inbox.match(/<script>/g)?.length, 1);
   assert.equal(inbox.match(/<\/script>/g)?.length, 1);
   assert.ok(!inbox.includes('</iframe>'));
-  const page = await (await fetch(`${info.localUrl}/cards/${uid}`)).text();
+  const cardRes = await fetch(`${info.localUrl}/cards/${uid}`);
+  assert.equal(cardRes.headers.get('content-security-policy'), hostCsp([]));
+  const page = await cardRes.text();
   const frame = /<iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="([^"]+)" title=/.exec(page);
   assert.ok(frame);
   assert.doesNotMatch(page, /allow-same-origin/);
@@ -54,7 +57,7 @@ test('untrusted HTML, script, summary and state stay inside the isolated view', 
   const document = frame[1].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
   assert.ok(document.includes(hostile));
   assert.ok(document.includes('const sample = "<\\/script>";'));
-  assert.ok(document.includes(`http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'none'; connect-src 'none'; form-action 'none'"`));
+  assert.ok(document.includes(`http-equiv="Content-Security-Policy" content="${sandboxCsp([])}"`));
   for (const field of ['--ui-bg', '--ui-surface', '--ui-accent', 'prefers-color-scheme:dark', '.ui-stack', '.ui-grid',
     '.ui-card', '.ui-kpi', '.ui-table', '.ui-badge', '.ui-control', '.ui-btn', '.ui-callout', 'window.ui',
     '.ui-prose', '.ui-lede', '.ui-options', '.ui-choice', '.ui-wide', '.ui-stat-row', '.ui-evidence',
@@ -154,4 +157,55 @@ test('sortLanAddresses prioritizes RFC1918 LAN addresses ahead of TUN and link-l
     sortLanAddresses(['198.18.0.1', '169.254.10.2', '10.23.5.101', '192.168.1.20', '10.23.5.101']),
     ['10.23.5.101', '192.168.1.20', '198.18.0.1', '169.254.10.2'],
   );
+});
+
+test('localHostImageSources allows loopback and validated local IPv4 hosts while rejecting external or malformed entries', () => {
+  const defaultSources = localHostImageSources();
+  assert.equal(
+    defaultSources,
+    'data: blob: http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:*',
+  );
+  const lanSources = localHostImageSources([
+    '10.10.10.77',
+    '10.10.10.77',
+    '192.168.1.20',
+    '999.1.1.1',
+    'evil.example.com',
+    '10.10.10.77; script-src *',
+  ]);
+  assert.equal(
+    lanSources,
+    'data: blob: http://127.0.0.1:* http://localhost:* https://127.0.0.1:* https://localhost:* http://10.10.10.77:* https://10.10.10.77:* http://192.168.1.20:* https://192.168.1.20:*',
+  );
+  assert.ok(!lanSources.includes('evil.example.com'));
+  assert.ok(!lanSources.includes('999.1.1.1'));
+  assert.ok(!lanSources.includes('script-src'));
+});
+
+test('LAN-bound server allows same-host local-port images in both host header and iframe CSP', { timeout: 10000 }, async t => {
+  isolate(t);
+  process.env.PI_UI_HUB_HOST = '0.0.0.0';
+  const { info, stop } = await startServer();
+  t.after(stop);
+  const lanIps = info.lanUrls.map(url => new URL(url).hostname);
+  const { uid } = await publish(info, 'A', {
+    html: `<img src="http://${lanIps[0] ?? '127.0.0.1'}:5193/preview.png" alt="preview">`,
+  });
+  const res = await fetch(`${info.localUrl}/cards/${uid}`);
+  assert.equal(res.status, 200);
+  const headerCsp = res.headers.get('content-security-policy') ?? '';
+  assert.equal(headerCsp, hostCsp(lanIps));
+  const page = await res.text();
+  const frame = /srcdoc="([^"]+)"/.exec(page);
+  assert.ok(frame);
+  const document = frame[1].replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  assert.ok(document.includes(`http-equiv="Content-Security-Policy" content="${sandboxCsp(lanIps)}"`));
+  for (const ip of lanIps) {
+    assert.ok(headerCsp.includes(`http://${ip}:* https://${ip}:*`), ip);
+    assert.ok(document.includes(`http://${ip}:* https://${ip}:*`), ip);
+  }
+  assert.ok(document.includes("default-src 'none'"));
+  assert.ok(document.includes("connect-src 'none'"));
+  assert.ok(document.includes("font-src 'none'"));
+  assert.ok(document.includes("form-action 'none'"));
 });

@@ -1,4 +1,4 @@
-export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link', 'session-roadmaps', 'card-links'] as const;
+export const REQUIRED_CAPABILITIES = ['summary-items', 'open-link', 'session-roadmaps', 'card-links', 'local-host-images'] as const;
 export type DaemonCapability = (typeof REQUIRED_CAPABILITIES)[number];
 
 export interface DaemonInfo {
